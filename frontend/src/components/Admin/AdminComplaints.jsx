@@ -43,7 +43,7 @@ const AdminComplaints = () => {
     try {
       await updateComplaintStatus(complaintId, newStatus);
       await fetchData();
-      alert(`Complaint status updated to ${newStatus}`);
+      // Toast notification would be better here
     } catch (error) {
       console.error('Error updating status:', error);
       alert('Failed to update status');
@@ -57,7 +57,6 @@ const AdminComplaints = () => {
     try {
       await assignComplaint(complaintId, staffId);
       await fetchData();
-      alert('Complaint assigned successfully');
       setShowModal(false);
       setSelectedComplaint(null);
     } catch (error) {
@@ -75,7 +74,6 @@ const AdminComplaints = () => {
     try {
       await deleteComplaint(complaintId);
       await fetchData();
-      alert('Complaint deleted successfully');
     } catch (error) {
       console.error('Error deleting complaint:', error);
       alert('Failed to delete complaint');
@@ -90,10 +88,10 @@ const AdminComplaints = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 flex flex-col">
       <Navbar />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">Manage Complaints</h1>
@@ -101,7 +99,7 @@ const AdminComplaints = () => {
         </div>
 
         {/* Filters */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
+        <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6 mb-6">
           <div className="grid md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -112,11 +110,10 @@ const AdminComplaints = () => {
                   <button
                     key={status}
                     onClick={() => setFilter(status)}
-                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                      filter === status
-                        ? 'bg-blue-600 text-white'
+                    className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${filter === status
+                        ? 'bg-gray-800 text-white'
                         : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
+                      }`}
                   >
                     {status === 'all' ? 'All' : status}
                   </button>
@@ -131,12 +128,12 @@ const AdminComplaints = () => {
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                className="w-full px-4 py-2 rounded-md border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
               >
                 <option value="all">All Categories</option>
                 {CATEGORIES.map((cat) => (
                   <option key={cat.value} value={cat.value}>
-                    {cat.icon} {cat.label}
+                    {cat.label}
                   </option>
                 ))}
               </select>
@@ -147,11 +144,13 @@ const AdminComplaints = () => {
         {/* Complaints List */}
         {loading ? (
           <div className="flex items-center justify-center h-64">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-kle-red"></div>
           </div>
         ) : complaints.length === 0 ? (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
-            <span className="text-6xl mb-4 block">📝</span>
+          <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-12 text-center">
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-16 w-16 text-gray-300 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
             <h3 className="text-xl font-semibold text-gray-900 mb-2">No complaints found</h3>
             <p className="text-gray-600">Try adjusting your filters</p>
           </div>
@@ -160,31 +159,63 @@ const AdminComplaints = () => {
             {complaints.map((complaint) => (
               <div
                 key={complaint._id}
-                className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-shadow"
+                className="bg-white rounded-lg shadow-sm border border-gray-100 p-6 hover:shadow-md transition-shadow"
               >
                 {/* Header */}
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex-1">
+                <div className="flex items-start justify-between mb-4 gap-4">
+                  <div className="flex-1 min-w-0">
                     <div className="flex items-center space-x-3 mb-2">
-                      <h3 className="text-lg font-semibold text-gray-900">{complaint.title}</h3>
-                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[complaint.status]}`}>
+                      <h3 className="text-lg font-semibold text-gray-900 truncate">{complaint.title}</h3>
+                      <span className={`px-2.5 py-0.5 rounded text-xs font-medium uppercase tracking-wide border ${complaint.status === 'Resolved' ? 'bg-green-50 text-green-700 border-green-200' :
+                          complaint.status === 'In Progress' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
+                            'bg-yellow-50 text-yellow-700 border-yellow-200'
+                        }`}>
                         {complaint.status}
                       </span>
                     </div>
-                    <p className="text-gray-600 mb-3">{complaint.description}</p>
-                    
+                    <p className="text-gray-600 mb-3 text-sm">{complaint.description}</p>
+
                     {/* Meta Info */}
-                    <div className="flex flex-wrap gap-4 text-sm text-gray-600">
-                      <span>👤 {complaint.student?.name}</span>
-                      <span>📧 {complaint.student?.email}</span>
-                      <span>📁 {complaint.category}</span>
-                      <span>📍 Room {complaint.roomNumber}, Block {complaint.block}</span>
-                      <span>📅 {new Date(complaint.createdAt).toLocaleDateString()}</span>
+                    <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-500">
+                      <span className="flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                        </svg>
+                        {complaint.student?.name}
+                      </span>
+                      <span className="flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                        </svg>
+                        {complaint.student?.email}
+                      </span>
+                      <span className="flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                        </svg>
+                        {complaint.category}
+                      </span>
+                      <span className="flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        Room {complaint.roomNumber}, Block {complaint.block}
+                      </span>
+                      <span className="flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        {new Date(complaint.createdAt).toLocaleDateString()}
+                      </span>
                     </div>
 
                     {complaint.assignedTo && (
-                      <div className="mt-2 text-sm text-blue-600">
-                        ✓ Assigned to: {complaint.assignedTo.name} ({complaint.assignedTo.role})
+                      <div className="mt-3 text-sm text-blue-600 font-medium flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1.5" viewBox="0 0 20 20" fill="currentColor">
+                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                        </svg>
+                        Assigned to: {complaint.assignedTo.name} ({complaint.assignedTo.role})
                       </div>
                     )}
                   </div>
@@ -193,20 +224,20 @@ const AdminComplaints = () => {
                     <img
                       src={complaint.imageUrl}
                       alt="Complaint"
-                      className="w-24 h-24 rounded-lg object-cover ml-4 cursor-pointer hover:scale-105 transition-transform"
+                      className="w-24 h-24 rounded-md object-cover ml-4 cursor-pointer hover:opacity-90 transition-opacity border border-gray-100"
                       onClick={() => window.open(complaint.imageUrl, '_blank')}
                     />
                   )}
                 </div>
 
                 {/* Actions */}
-                <div className="flex flex-wrap gap-2 pt-4 border-t border-gray-200">
+                <div className="flex flex-wrap gap-2 pt-4 border-t border-gray-50 mt-4">
                   {/* Status Buttons */}
                   {complaint.status !== 'In Progress' && (
                     <button
                       onClick={() => handleStatusChange(complaint._id, 'In Progress')}
                       disabled={actionLoading}
-                      className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                      className="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-md text-sm font-medium hover:bg-indigo-100 transition-colors disabled:opacity-50 border border-indigo-200"
                     >
                       Mark In Progress
                     </button>
@@ -216,7 +247,7 @@ const AdminComplaints = () => {
                     <button
                       onClick={() => handleStatusChange(complaint._id, 'Resolved')}
                       disabled={actionLoading}
-                      className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                      className="px-3 py-1.5 bg-green-50 text-green-700 rounded-md text-sm font-medium hover:bg-green-100 transition-colors disabled:opacity-50 border border-green-200"
                     >
                       Mark Resolved
                     </button>
@@ -226,7 +257,7 @@ const AdminComplaints = () => {
                     <button
                       onClick={() => handleStatusChange(complaint._id, 'Pending')}
                       disabled={actionLoading}
-                      className="px-4 py-2 bg-yellow-600 text-white rounded-lg text-sm font-medium hover:bg-yellow-700 transition-colors disabled:opacity-50"
+                      className="px-3 py-1.5 bg-yellow-50 text-yellow-700 rounded-md text-sm font-medium hover:bg-yellow-100 transition-colors disabled:opacity-50 border border-yellow-200"
                     >
                       Mark Pending
                     </button>
@@ -236,7 +267,7 @@ const AdminComplaints = () => {
                   <button
                     onClick={() => openAssignModal(complaint)}
                     disabled={actionLoading}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
+                    className="px-3 py-1.5 bg-blue-50 text-blue-700 rounded-md text-sm font-medium hover:bg-blue-100 transition-colors disabled:opacity-50 border border-blue-200"
                   >
                     {complaint.assignedTo ? 'Reassign Staff' : 'Assign Staff'}
                   </button>
@@ -245,7 +276,7 @@ const AdminComplaints = () => {
                   <button
                     onClick={() => handleDelete(complaint._id)}
                     disabled={actionLoading}
-                    className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
+                    className="px-3 py-1.5 bg-red-50 text-red-700 rounded-md text-sm font-medium hover:bg-red-100 transition-colors disabled:opacity-50 border border-red-200 ml-auto"
                   >
                     Delete
                   </button>
@@ -257,33 +288,33 @@ const AdminComplaints = () => {
 
         {/* Assign Staff Modal */}
         {showModal && selectedComplaint && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-xl max-w-md w-full p-6">
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+            <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
               <h3 className="text-xl font-bold text-gray-900 mb-4">Assign Staff Member</h3>
-              
-              <div className="mb-6">
-                <p className="text-sm text-gray-600 mb-2">Complaint: {selectedComplaint.title}</p>
-                <p className="text-sm text-gray-600">Category: {selectedComplaint.category}</p>
+
+              <div className="mb-6 bg-gray-50 p-4 rounded-md border border-gray-100">
+                <p className="text-sm text-gray-700 mb-1"><span className="font-semibold">Complaint:</span> {selectedComplaint.title}</p>
+                <p className="text-sm text-gray-700"><span className="font-semibold">Category:</span> {selectedComplaint.category}</p>
               </div>
 
-              <div className="space-y-2 max-h-96 overflow-y-auto mb-6">
+              <div className="space-y-2 max-h-96 overflow-y-auto mb-6 pr-2">
                 {staff.filter(s => s.isAvailable).map((member) => (
                   <button
                     key={member._id}
                     onClick={() => handleAssignStaff(selectedComplaint._id, member._id)}
                     disabled={actionLoading}
-                    className="w-full p-4 border border-gray-200 rounded-lg hover:border-blue-600 hover:bg-blue-50 transition-all text-left disabled:opacity-50"
+                    className="w-full p-3 border border-gray-200 rounded-md hover:border-kle-red hover:bg-red-50 transition-all text-left disabled:opacity-50 group"
                   >
-                    <div className="font-semibold text-gray-900">{member.name}</div>
-                    <div className="text-sm text-gray-600">{member.role} • {member.shift}</div>
+                    <div className="font-semibold text-gray-900 group-hover:text-kle-red">{member.name}</div>
+                    <div className="text-xs text-gray-500">{member.role} • {member.shift}</div>
                     {member.specialization && member.specialization !== 'General' && (
-                      <div className="text-xs text-blue-600 mt-1">Specialization: {member.specialization}</div>
+                      <div className="text-xs text-blue-600 mt-1 font-medium ring-1 ring-blue-100 inline-block px-1.5 py-0.5 rounded bg-blue-50">Spec: {member.specialization}</div>
                     )}
                   </button>
                 ))}
 
                 {staff.filter(s => s.isAvailable).length === 0 && (
-                  <p className="text-center text-gray-500 py-4">No available staff members</p>
+                  <p className="text-center text-gray-500 py-4 italic">No available staff members</p>
                 )}
               </div>
 
@@ -292,7 +323,7 @@ const AdminComplaints = () => {
                   setShowModal(false);
                   setSelectedComplaint(null);
                 }}
-                className="w-full py-2 bg-gray-200 text-gray-700 rounded-lg font-medium hover:bg-gray-300 transition-colors"
+                className="w-full py-2.5 bg-gray-100 text-gray-700 rounded-md font-medium hover:bg-gray-200 transition-colors"
               >
                 Cancel
               </button>

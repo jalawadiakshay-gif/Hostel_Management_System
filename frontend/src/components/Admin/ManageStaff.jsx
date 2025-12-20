@@ -8,7 +8,7 @@ const ManageStaff = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
-  
+
   const [formData, setFormData] = useState({
     name: '',
     role: 'Attendee',
@@ -95,7 +95,7 @@ const ManageStaff = () => {
     try {
       await toggleStaffAvailability(member._id, { isAvailable: newStatus, notes });
       await fetchStaff();
-      alert(`Staff member marked as ${newStatus ? 'available' : 'unavailable'}`);
+      // alert(`Staff member marked as ${newStatus ? 'available' : 'unavailable'}`);
     } catch (error) {
       console.error('Error toggling availability:', error);
       alert('Failed to update availability');
@@ -136,12 +136,12 @@ const ManageStaff = () => {
   const attendees = staff.filter(s => s.role === 'Attendee');
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 flex flex-col">
       <Navbar />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-col sm:flex-row items-center justify-between mb-8 gap-4">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Manage Staff</h1>
             <p className="text-gray-600 mt-2">Add, edit, and manage hostel staff members</p>
@@ -151,7 +151,7 @@ const ManageStaff = () => {
               <button
                 onClick={handleInitializeStaff}
                 disabled={actionLoading}
-                className="px-6 py-3 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                className="px-6 py-2.5 bg-gray-800 text-white rounded-lg font-semibold hover:bg-gray-900 transition-colors disabled:opacity-50 text-sm shadow-sm"
               >
                 Initialize Default Staff
               </button>
@@ -159,98 +159,109 @@ const ManageStaff = () => {
             <button
               onClick={() => setShowModal(true)}
               disabled={actionLoading}
-              className="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg font-semibold hover:shadow-lg transform hover:-translate-y-0.5 transition-all disabled:opacity-50"
+              className="px-6 py-2.5 bg-kle-red text-white number-md rounded-lg font-semibold hover:bg-red-700 transition-colors shadow-sm flex items-center text-sm"
             >
-              ➕ Add Staff Member
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Add Staff Member
             </button>
           </div>
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center h-64">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-kle-red"></div>
           </div>
         ) : staff.length === 0 ? (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
-            <span className="text-6xl mb-4 block">👥</span>
+          <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-12 text-center">
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-16 w-16 text-gray-300 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+            </svg>
             <h3 className="text-xl font-semibold text-gray-900 mb-2">No Staff Members</h3>
             <p className="text-gray-600 mb-6">Click the button above to initialize default staff or add manually</p>
           </div>
         ) : (
           <div className="space-y-8">
             {/* Managers */}
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center">
-                Managers
-                <span className="ml-3 px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">
-                  {managers.length}
-                </span>
-              </h2>
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {managers.map((member) => (
-                  <StaffCard
-                    key={member._id}
-                    member={member}
-                    onEdit={handleEdit}
-                    onToggleAvailability={handleToggleAvailability}
-                    onDelete={handleDelete}
-                    actionLoading={actionLoading}
-                  />
-                ))}
+            {managers.length > 0 && (
+              <div>
+                <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center">
+                  Managers
+                  <span className="ml-3 px-2.5 py-0.5 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold">
+                    {managers.length}
+                  </span>
+                </h2>
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {managers.map((member) => (
+                    <StaffCard
+                      key={member._id}
+                      member={member}
+                      onEdit={handleEdit}
+                      onToggleAvailability={handleToggleAvailability}
+                      onDelete={handleDelete}
+                      actionLoading={actionLoading}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Attendees */}
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center">
-                Attendees
-                <span className="ml-3 px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-sm">
-                  {attendees.length}
-                </span>
-              </h2>
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {attendees.map((member) => (
-                  <StaffCard
-                    key={member._id}
-                    member={member}
-                    onEdit={handleEdit}
-                    onToggleAvailability={handleToggleAvailability}
-                    onDelete={handleDelete}
-                    actionLoading={actionLoading}
-                  />
-                ))}
+            {attendees.length > 0 && (
+              <div>
+                <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center">
+                  Attendees
+                  <span className="ml-3 px-2.5 py-0.5 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold">
+                    {attendees.length}
+                  </span>
+                </h2>
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {attendees.map((member) => (
+                    <StaffCard
+                      key={member._id}
+                      member={member}
+                      onEdit={handleEdit}
+                      onToggleAvailability={handleToggleAvailability}
+                      onDelete={handleDelete}
+                      actionLoading={actionLoading}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
         {/* Add/Edit Modal */}
         {showModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-xl max-w-md w-full p-6">
-              <h3 className="text-xl font-bold text-gray-900 mb-6">
+          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
+            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 border border-gray-100 transform transition-all scale-100">
+              <h3 className="text-xl font-bold text-gray-900 mb-6 border-b border-gray-100 pb-4 flex items-center">
+                <div className="h-8 w-1 bg-kle-red rounded-full mr-3"></div>
                 {editingStaff ? 'Edit Staff Member' : 'Add New Staff Member'}
               </h3>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-5">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Name *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Name *</label>
                   <input
                     type="text"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     required
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
+                    placeholder="Enter staff name"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Role *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Role *</label>
                   <select
                     value={formData.role}
                     onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                     required
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all bg-white hover:border-gray-400"
                   >
                     <option value="Manager">Manager</option>
                     <option value="Attendee">Attender</option>
@@ -258,34 +269,35 @@ const ManageStaff = () => {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Phone *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone *</label>
                   <input
                     type="tel"
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     required
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
+                    placeholder="Enter phone number"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Shift *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Shift *</label>
                   <input
                     type="text"
                     value={formData.shift}
                     onChange={(e) => setFormData({ ...formData, shift: e.target.value })}
                     required
-                    placeholder="e.g., 09am to 05pm"
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                    placeholder="e.g., 09:00 AM - 05:00 PM"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Specialization</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Specialization</label>
                   <select
                     value={formData.specialization}
                     onChange={(e) => setFormData({ ...formData, specialization: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all bg-white hover:border-gray-400"
                   >
                     <option value="General">General</option>
                     <option value="Plumbing">Plumbing</option>
@@ -297,18 +309,18 @@ const ManageStaff = () => {
 
                 <div className="flex gap-3 pt-4">
                   <button
-                    type="submit"
-                    disabled={actionLoading}
-                    className="flex-1 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
-                  >
-                    {actionLoading ? 'Saving...' : editingStaff ? 'Update' : 'Add'}
-                  </button>
-                  <button
                     type="button"
                     onClick={resetForm}
-                    className="flex-1 py-2 bg-gray-200 text-gray-700 rounded-lg font-medium hover:bg-gray-300 transition-colors"
+                    className="flex-1 py-2.5 bg-white text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition-colors border border-gray-300 shadow-sm"
                   >
                     Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={actionLoading}
+                    className="flex-1 py-2.5 bg-kle-red text-white rounded-lg font-medium hover:bg-red-700 transition-colors disabled:opacity-50 shadow-sm"
+                  >
+                    {actionLoading ? 'Saving...' : editingStaff ? 'Update Staff' : 'Add Staff'}
                   </button>
                 </div>
               </form>
@@ -321,34 +333,54 @@ const ManageStaff = () => {
 };
 
 const StaffCard = ({ member, onEdit, onToggleAvailability, onDelete, actionLoading }) => (
-  <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+  <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-all group">
     <div className="flex items-start space-x-4 mb-4">
-      <div className="w-12 h-12 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-lg flex items-center justify-center flex-shrink-0">
-        <span className="text-white text-xl font-bold">{member.name.charAt(0)}</span>
+      <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center flex-shrink-0 text-kle-red font-bold text-xl border border-gray-100 shadow-sm group-hover:border-kle-red/20 transition-colors">
+        {member.name.charAt(0).toUpperCase()}
       </div>
-      <div className="flex-1">
-        <h3 className="font-semibold text-gray-900">{member.name}</h3>
-        <p className="text-sm text-gray-600">{member.role}</p>
+      <div className="flex-1 min-w-0">
+        <h3 className="font-bold text-gray-900 truncate text-lg">{member.name}</h3>
+        <p className="text-sm text-gray-500 font-medium">{member.role}</p>
       </div>
     </div>
 
-    <div className="space-y-2 text-sm text-gray-600 mb-4">
-      <div>📞 {member.phone}</div>
-      <div>🕐 {member.shift}</div>
+    <div className="space-y-2.5 text-sm text-gray-600 mb-5">
+      <div className="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-2.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+        </svg>
+        {member.phone}
+      </div>
+      <div className="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-2.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        {member.shift}
+      </div>
       {member.specialization && member.specialization !== 'General' && (
-        <div>🔧 {member.specialization}</div>
+        <div className="flex items-center">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-2.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          {member.specialization}
+        </div>
       )}
       {member.notes && (
-        <div className="bg-yellow-50 p-2 rounded text-xs">ℹ️ {member.notes}</div>
+        <div className="bg-yellow-50 p-2 rounded-lg text-xs text-yellow-800 flex items-start mt-2 border border-yellow-100">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          {member.notes}
+        </div>
       )}
     </div>
 
-    <div className="mb-4">
-      <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
-        member.isAvailable ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-      }`}>
-        <span className={`w-2 h-2 rounded-full mr-2 ${member.isAvailable ? 'bg-green-500' : 'bg-gray-500'}`}></span>
-        {member.isAvailable ? 'Available' : 'Not Available'}
+    <div className="mb-5 flex items-center justify-between">
+      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${member.isAvailable ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'
+        }`}>
+        <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${member.isAvailable ? 'bg-green-500' : 'bg-red-500'}`}></span>
+        {member.isAvailable ? 'Available' : 'Unavailable'}
       </span>
     </div>
 
@@ -356,27 +388,28 @@ const StaffCard = ({ member, onEdit, onToggleAvailability, onDelete, actionLoadi
       <button
         onClick={() => onEdit(member)}
         disabled={actionLoading}
-        className="flex-1 py-2 bg-blue-50 text-blue-600 rounded-lg text-sm font-medium hover:bg-blue-100 transition-colors disabled:opacity-50"
+        className="flex-1 py-2 bg-white text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors disabled:opacity-50 border border-gray-200 shadow-sm"
       >
         Edit
       </button>
       <button
         onClick={() => onToggleAvailability(member)}
         disabled={actionLoading}
-        className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 ${
-          member.isAvailable
-            ? 'bg-yellow-50 text-yellow-700 hover:bg-yellow-100'
-            : 'bg-green-50 text-green-700 hover:bg-green-100'
-        }`}
+        className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 border ${member.isAvailable
+          ? 'bg-red-50 text-red-700 hover:bg-red-100 border-red-200'
+          : 'bg-green-50 text-green-700 hover:bg-green-100 border-green-200'
+          }`}
       >
         {member.isAvailable ? 'Mark Off' : 'Mark On'}
       </button>
       <button
         onClick={() => onDelete(member._id)}
         disabled={actionLoading}
-        className="py-2 px-3 bg-red-50 text-red-600 rounded-lg text-sm font-medium hover:bg-red-100 transition-colors disabled:opacity-50"
+        className="py-2 px-3 bg-white text-red-600 rounded-lg text-sm font-medium hover:bg-red-50 transition-colors disabled:opacity-50 border border-red-100 shadow-sm hover:border-red-200"
       >
-        Delete
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+        </svg>
       </button>
     </div>
   </div>

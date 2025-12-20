@@ -31,129 +31,127 @@ import ProtectedRoute from './components/Shared/ProtectedRoute';
 function App() {
   return (
     <AuthProvider>
-      <Router>
-        <Routes>
-          {/* Public Routes */}
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/register" element={<StudentRegister />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/admin/login" element={<Login />} />
-          <Route path="/verify-otp" element={<OTPVerification />} />
-          <Route path="/set-password" element={<SetPassword />} />
-          <Route path="/admin/register" element={<AdminRegister />} />
+      <Routes>
+        {/* Public Routes */}
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/register" element={<StudentRegister />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/admin/login" element={<Login />} />
+        <Route path="/verify-otp" element={<OTPVerification />} />
+        <Route path="/set-password" element={<SetPassword />} />
+        <Route path="/admin/register" element={<AdminRegister />} />
 
-          {/* Student Routes */}
-          <Route
-            path="/student/dashboard"
-            element={
-              <ProtectedRoute allowedRoles={['student']}>
-                <StudentDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/student/raise-complaint"
-            element={
-              <ProtectedRoute allowedRoles={['student']}>
-                <RaiseComplaint />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/student/complaints"
-            element={
-              <ProtectedRoute allowedRoles={['student']}>
-                <ComplaintsList />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/student/complaints/:id"
-            element={
-              <ProtectedRoute allowedRoles={['student']}>
-                <ComplaintsList />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/student/staff"
-            element={
-              <ProtectedRoute allowedRoles={['student']}>
-                <StaffPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/student/comments"
-            element={
-              <ProtectedRoute allowedRoles={['student']}>
-                <Comments />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/student/profile"
-            element={
-              <ProtectedRoute allowedRoles={['student']}>
-                <Profile />
-              </ProtectedRoute>
-            }
-          />
+        {/* Student Routes */}
+        <Route
+          path="/student/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <StudentDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/raise-complaint"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <RaiseComplaint />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/complaints"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <ComplaintsList />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/complaints/:id"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <ComplaintsList />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/staff"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <StaffPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/comments"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <Comments />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/profile"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <Profile />
+            </ProtectedRoute>
+          }
+        />
 
-          {/* Admin Routes */}
-          <Route
-            path="/admin/dashboard"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <AdminDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/complaints"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <AdminComplaints />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/staff"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <ManageStaff />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/categories"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <Categories />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/feedback"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <ViewFeedback />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/profile"
-            element={
-              <ProtectedRoute allowedRoles={['admin']}>
-                <Profile />
-              </ProtectedRoute>
-            }
-          />
+        {/* Admin Routes */}
+        <Route
+          path="/admin/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/complaints"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminComplaints />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/staff"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <ManageStaff />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/categories"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <Categories />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/feedback"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <ViewFeedback />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/profile"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <Profile />
+            </ProtectedRoute>
+          }
+        />
 
-          {/* Fallback Route */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Router>
+        {/* Fallback Route */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </AuthProvider>
   );
 }

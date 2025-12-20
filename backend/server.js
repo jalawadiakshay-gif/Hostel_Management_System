@@ -51,13 +51,13 @@ app.get('/api/test-email', async (req, res) => {
   try {
     // Dynamic import to avoid circular dependency
     const { sendOTPEmail } = await import('./utils/email.js');
-    
+
     const result = await sendOTPEmail(
       'test@example.com',
       '123456',
       'Test User'
     );
-    
+
     res.json({
       success: result.success,
       message: result.success ? 'Email sent successfully' : 'Failed to send email',

@@ -51,13 +51,13 @@ const OTPVerification = () => {
     e.preventDefault();
     const pastedData = e.clipboardData.getData('text').slice(0, 6).split('');
     const newOtp = [...otp];
-    
+
     pastedData.forEach((char, index) => {
       if (!isNaN(char) && index < 6) {
         newOtp[index] = char;
       }
     });
-    
+
     setOtp(newOtp);
   };
 
@@ -107,12 +107,20 @@ const OTPVerification = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center p-4">
-      <div className="max-w-md w-full">
+    <div className="min-h-screen bg-white flex items-center justify-center p-4">
+      {/* Background Decoration */}
+      <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-red-50 rounded-full blur-3xl opacity-50 -translate-y-1/2 translate-x-1/3"></div>
+        <div className="absolute bottom-0 left-0 w-96 h-96 bg-gray-50 rounded-full blur-3xl opacity-50 translate-y-1/2 -translate-x-1/3"></div>
+      </div>
+
+      <div className="max-w-md w-full relative z-10">
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <span className="text-white text-3xl">📧</span>
+          <div className="w-16 h-16 bg-red-50 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-sm border border-red-100">
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-kle-red" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
           </div>
           <h2 className="text-3xl font-bold text-gray-900">Verify Email</h2>
           <p className="text-gray-600 mt-2">
@@ -122,16 +130,19 @@ const OTPVerification = () => {
         </div>
 
         {/* OTP Form */}
-        <div className="bg-white rounded-2xl shadow-xl p-8">
+        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-8">
           {error && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-red-600 text-sm text-center">{error}</p>
+            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-red-500 mr-2 flex-shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+              <p className="text-red-600 text-sm">{error}</p>
             </div>
           )}
 
           <form onSubmit={handleSubmit}>
             {/* OTP Input */}
-            <div className="flex justify-center gap-3 mb-8">
+            <div className="flex justify-center gap-2 sm:gap-3 mb-8">
               {otp.map((digit, index) => (
                 <input
                   key={index}
@@ -142,7 +153,7 @@ const OTPVerification = () => {
                   onChange={(e) => handleChange(index, e.target.value)}
                   onKeyDown={(e) => handleKeyDown(index, e)}
                   onPaste={handlePaste}
-                  className="w-12 h-14 text-center text-2xl font-bold border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                  className="w-12 h-14 text-center text-2xl font-bold border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all outline-none text-gray-800"
                   autoFocus={index === 0}
                 />
               ))}
@@ -152,9 +163,14 @@ const OTPVerification = () => {
             <button
               type="submit"
               disabled={loading || otp.join('').length !== 6}
-              className="w-full py-3 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg font-semibold hover:shadow-lg transform hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+              className="w-full py-3 px-4 bg-kle-red text-white rounded-lg font-semibold hover:bg-red-700 shadow-md hover:shadow-lg transform active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center"
             >
-              {loading ? 'Verifying...' : 'Verify & Continue'}
+              {loading ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                  Verifying...
+                </>
+              ) : 'Verify & Continue'}
             </button>
           </form>
 
@@ -162,13 +178,13 @@ const OTPVerification = () => {
           <div className="mt-6 text-center">
             {timer > 0 ? (
               <p className="text-sm text-gray-600">
-                Resend OTP in <span className="font-medium text-blue-600">{timer}s</span>
+                Resend OTP in <span className="font-semibold text-gray-900">{timer}s</span>
               </p>
             ) : (
               <button
                 onClick={handleResend}
                 disabled={resendLoading}
-                className="text-sm text-blue-600 hover:text-blue-700 font-medium disabled:opacity-50"
+                className="text-sm text-kle-red hover:text-red-700 font-semibold disabled:opacity-50 transition-colors"
               >
                 {resendLoading ? 'Sending...' : 'Resend OTP'}
               </button>
@@ -177,10 +193,10 @@ const OTPVerification = () => {
         </div>
 
         {/* Help Text */}
-        <div className="mt-6 text-center">
-          <p className="text-sm text-gray-600">
+        <div className="mt-8 text-center">
+          <p className="text-sm text-gray-500">
             Didn't receive the code? Check your spam folder or{' '}
-            <button onClick={handleResend} className="text-blue-600 hover:text-blue-700 font-medium">
+            <button onClick={handleResend} className="text-kle-red hover:text-red-700 font-medium hover:underline">
               request a new one
             </button>
           </p>
