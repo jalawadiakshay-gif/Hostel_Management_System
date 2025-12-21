@@ -97,19 +97,7 @@ const Login = () => {
             </div>
           )}
           {/* Admin Registration Link */}
-          {isAdminLogin && (
-            <div className="mt-6 text-center">
-              <p className="text-sm text-gray-500">
-                First time?{' '}
-                <button
-                  onClick={() => navigate('/admin/register')}
-                  className="text-kle-red hover:text-red-700 font-medium"
-                >
-                  Register as Admin
-                </button>
-              </p>
-            </div>
-          )}
+
 
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Email */}
@@ -195,24 +183,6 @@ const Login = () => {
           )}
         </div>
 
-        {/* Switch Login Type */}
-        <div className="mt-6 text-center">
-          {isAdminLogin ? (
-            <Link
-              to="/login"
-              className="text-sm text-gray-500 hover:text-gray-900 font-medium"
-            >
-              ← Login as Student
-            </Link>
-          ) : (
-            <Link
-              to="/admin/login"
-              className="text-sm text-gray-500 hover:text-gray-900 font-medium"
-            >
-              Login as Admin →
-            </Link>
-          )}
-        </div>
       </div>
     </div>
   );

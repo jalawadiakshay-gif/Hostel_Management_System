@@ -43,6 +43,13 @@ const userSchema = new mongoose.Schema(
         return this.role === 'student';
       },
     },
+    hostelName: {
+      type: String,
+      enum: ['Sahyadri', 'Nrupatunga', 'Shambhavi', 'Shalamala', 'Saraswati'],
+      required: function () {
+        return this.role === 'student';
+      },
+    },
     phoneNumber: {
       type: String,
       trim: true,
@@ -100,11 +107,11 @@ userSchema.methods.verifyOTP = function (candidateOTP) {
   if (!this.otp || !this.otpExpiry) {
     return false;
   }
-  
+
   if (Date.now() > this.otpExpiry) {
     return false; // OTP expired
   }
-  
+
   return this.otp === candidateOTP;
 };
 

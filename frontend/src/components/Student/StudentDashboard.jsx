@@ -138,7 +138,7 @@ const StudentDashboard = () => {
             Welcome back, {user?.name}!
           </h1>
           <p className="text-gray-600 mt-2">
-            Room {user?.roomNumber}, Block {user?.block}
+            {user?.hostelName}, Room {user?.roomNumber}, Block {user?.block}
           </p>
         </div>
 
@@ -232,10 +232,13 @@ const StudentDashboard = () => {
                     <div className="flex items-center justify-between">
                       <div className="flex-1">
                         <div className="flex items-center space-x-3 mb-1">
+                          <span className="text-xs font-mono text-gray-500 bg-gray-50 px-2 py-1 rounded mb-2 inline-block">
+                            #{complaint.complaintId}
+                          </span>
                           <h3 className="font-semibold text-gray-900 text-sm">{complaint.title}</h3>
                           <span className={`px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wide border ${complaint.status === 'Resolved' ? 'bg-green-50 text-green-700 border-green-200' :
-                              complaint.status === 'In Progress' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
-                                'bg-yellow-50 text-yellow-700 border-yellow-200'
+                            complaint.status === 'In Progress' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
+                              'bg-yellow-50 text-yellow-700 border-yellow-200'
                             }`}>
                             {complaint.status}
                           </span>

@@ -17,7 +17,7 @@ const Navbar = () => {
       console.error('Logout error:', error);
     } finally {
       logout();
-      navigate('/login');
+      navigate('/');
     }
   };
 

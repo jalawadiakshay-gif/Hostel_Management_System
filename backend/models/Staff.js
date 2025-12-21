@@ -23,7 +23,15 @@ const staffSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Shift timing is required'],
       trim: true,
-      // Example: "09am to 05pm", "12pm to 08pm", "08pm to 08am"
+      // Example: "09:00 AM - 05:00 PM"
+    },
+    startTime: {
+      type: String, // Format: "HH:mm" (24-hour)
+      required: [true, 'Start time is required'],
+    },
+    endTime: {
+      type: String, // Format: "HH:mm" (24-hour)
+      required: [true, 'End time is required'],
     },
     hostelName: {
       type: String,

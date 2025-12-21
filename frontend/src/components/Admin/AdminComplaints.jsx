@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getComplaints, updateComplaintStatus, assignComplaint, deleteComplaint, getAllStaff } from '../../services/api';
 import Navbar from '../Shared/Navbar';
-import { STATUS_COLORS, CATEGORIES } from '../../utils/constants';
+import { STATUS_COLORS, CATEGORIES, HOSTEL_NAMES } from '../../utils/constants';
 
 const AdminComplaints = () => {
   const [complaints, setComplaints] = useState([]);
@@ -9,13 +9,14 @@ const AdminComplaints = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [hostelFilter, setHostelFilter] = useState('all');
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
     fetchData();
-  }, [filter, categoryFilter]);
+  }, [filter, categoryFilter, hostelFilter]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -23,6 +24,7 @@ const AdminComplaints = () => {
       const params = {};
       if (filter !== 'all') params.status = filter;
       if (categoryFilter !== 'all') params.category = categoryFilter;
+      if (hostelFilter !== 'all') params.hostel = hostelFilter;
 
       const [complaintsRes, staffRes] = await Promise.all([
         getComplaints(params),
@@ -39,6 +41,7 @@ const AdminComplaints = () => {
   };
 
   const handleStatusChange = async (complaintId, newStatus) => {
+    if (!window.confirm(`Are you sure you want to change the status to ${newStatus}?`)) return;
     setActionLoading(true);
     try {
       await updateComplaintStatus(complaintId, newStatus);
@@ -53,6 +56,7 @@ const AdminComplaints = () => {
   };
 
   const handleAssignStaff = async (complaintId, staffId) => {
+    if (!window.confirm('Are you sure you want to assign this staff member?')) return;
     setActionLoading(true);
     try {
       await assignComplaint(complaintId, staffId);
@@ -111,8 +115,8 @@ const AdminComplaints = () => {
                     key={status}
                     onClick={() => setFilter(status)}
                     className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${filter === status
-                        ? 'bg-gray-800 text-white'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      ? 'bg-gray-800 text-white'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                       }`}
                   >
                     {status === 'all' ? 'All' : status}
@@ -137,6 +141,35 @@ const AdminComplaints = () => {
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Filter by Hostel
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => setHostelFilter('all')}
+                  className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${hostelFilter === 'all'
+                    ? 'bg-gray-800 text-white'
+                    : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'
+                    }`}
+                >
+                  All Hostels
+                </button>
+                {HOSTEL_NAMES.map((hostel) => (
+                  <button
+                    key={hostel}
+                    onClick={() => setHostelFilter(hostel)}
+                    className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${hostelFilter === hostel
+                      ? 'bg-kle-red text-white'
+                      : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'
+                      }`}
+                  >
+                    {hostel}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -165,10 +198,13 @@ const AdminComplaints = () => {
                 <div className="flex items-start justify-between mb-4 gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center space-x-3 mb-2">
-                      <h3 className="text-lg font-semibold text-gray-900 truncate">{complaint.title}</h3>
+                      <h3 className="text-lg font-semibold text-gray-900 truncate">
+                        <span className="text-gray-500 font-mono mr-2 text-base">#{complaint.complaintId}</span>
+                        {complaint.title}
+                      </h3>
                       <span className={`px-2.5 py-0.5 rounded text-xs font-medium uppercase tracking-wide border ${complaint.status === 'Resolved' ? 'bg-green-50 text-green-700 border-green-200' :
-                          complaint.status === 'In Progress' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
-                            'bg-yellow-50 text-yellow-700 border-yellow-200'
+                        complaint.status === 'In Progress' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
+                          'bg-yellow-50 text-yellow-700 border-yellow-200'
                         }`}>
                         {complaint.status}
                       </span>

@@ -103,8 +103,8 @@ const ComplaintsList = () => {
                 <button
                   onClick={() => setFilter('all')}
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${filter === 'all'
-                      ? 'bg-gray-800 text-white'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    ? 'bg-gray-800 text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                 >
                   All
@@ -112,8 +112,8 @@ const ComplaintsList = () => {
                 <button
                   onClick={() => setFilter('Pending')}
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${filter === 'Pending'
-                      ? 'bg-yellow-100 text-yellow-800 border border-yellow-200'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    ? 'bg-yellow-100 text-yellow-800 border border-yellow-200'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                 >
                   Pending
@@ -121,8 +121,8 @@ const ComplaintsList = () => {
                 <button
                   onClick={() => setFilter('In Progress')}
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${filter === 'In Progress'
-                      ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                 >
                   In Progress
@@ -130,8 +130,8 @@ const ComplaintsList = () => {
                 <button
                   onClick={() => setFilter('Resolved')}
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${filter === 'Resolved'
-                      ? 'bg-green-100 text-green-800 border border-green-200'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    ? 'bg-green-100 text-green-800 border border-green-200'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                 >
                   Resolved
@@ -198,10 +198,15 @@ const ComplaintsList = () => {
                     {/* Header */}
                     <div className="flex items-center space-x-3 mb-3">
                       <span className="text-gray-500">{getStatusIcon(complaint.status)}</span>
-                      <h3 className="text-lg font-semibold text-gray-900 truncate">{complaint.title}</h3>
+                      <h3 className="text-lg font-semibold text-gray-900 truncate">
+                        <span className="text-xs font-mono text-gray-500 bg-gray-50 px-2 py-0.5 rounded mr-2 align-middle">
+                          #{complaint.complaintId}
+                        </span>
+                        {complaint.title}
+                      </h3>
                       <span className={`px-2.5 py-0.5 rounded text-xs font-medium uppercase tracking-wide border ${complaint.status === 'Resolved' ? 'bg-green-50 text-green-700 border-green-200' :
-                          complaint.status === 'In Progress' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
-                            'bg-yellow-50 text-yellow-700 border-yellow-200'
+                        complaint.status === 'In Progress' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
+                          'bg-yellow-50 text-yellow-700 border-yellow-200'
                         }`}>
                         {complaint.status}
                       </span>

@@ -13,6 +13,11 @@ const complaintSchema = new mongoose.Schema(
       trim: true,
       maxlength: [200, 'Title cannot exceed 200 characters'],
     },
+    complaintId: {
+      type: String,
+      unique: true,
+      // We will generate this manually before saving or use a default function
+    },
     description: {
       type: String,
       required: [true, 'Complaint description is required'],
@@ -34,6 +39,11 @@ const complaintSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Block is required'],
       trim: true,
+    },
+    hostelName: {
+      type: String,
+      required: [true, 'Hostel Name is required'],
+      enum: ['Sahyadri', 'Nrupatunga', 'Shambhavi', 'Shalamala', 'Saraswati'],
     },
     imageUrl: {
       type: String,

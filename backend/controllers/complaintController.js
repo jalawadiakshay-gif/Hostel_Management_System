@@ -12,7 +12,7 @@ export const createComplaint = async (req, res) => {
     const { title, description, category, roomNumber, block, priority } = req.body;
 
     // Validate required fields
-    if (!title || !description || !category || !roomNumber || !block) {
+    if (!title || !description || !category || !roomNumber || !block || !req.body.hostelName) {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required fields',
@@ -35,14 +35,19 @@ export const createComplaint = async (req, res) => {
       deleteLocalFile(req.file.path);
     }
 
+    // Generate unique Complaint ID (e.g., CMP-738291)
+    const complaintId = `CMP-${Math.floor(100000 + Math.random() * 900000)}`;
+
     // Create complaint
     const complaint = await Complaint.create({
       student: req.user.id,
+      complaintId,
       title,
       description,
       category,
       roomNumber,
       block,
+      hostelName: req.body.hostelName,
       imageUrl,
       imagePublicId,
       priority: priority || 'Medium',
@@ -73,7 +78,7 @@ export const createComplaint = async (req, res) => {
 // @access  Private
 export const getComplaints = async (req, res) => {
   try {
-    const { status, category } = req.query;
+    const { status, category, hostel } = req.query;
 
     let query = {};
 
@@ -90,6 +95,11 @@ export const getComplaints = async (req, res) => {
     // Filter by category
     if (category) {
       query.category = category;
+    }
+
+    // Filter by hostel
+    if (hostel) {
+      query.hostelName = hostel;
     }
 
     const complaints = await Complaint.find(query)
@@ -184,7 +194,8 @@ export const updateComplaintStatus = async (req, res) => {
       complaint.student.email,
       complaint.title,
       status,
-      complaint.student.name
+      complaint.student.name,
+      complaint.complaintId // Pass complaintId
     );
 
     res.status(200).json({

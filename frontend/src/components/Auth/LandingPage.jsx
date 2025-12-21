@@ -1,186 +1,216 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { login as loginAPI } from '../../services/api';
 import logo from '../../assets/kle_logo.png';
 
 const LandingPage = () => {
+  const navigate = useNavigate();
+  const { login } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [formData, setFormData] = useState({
+    email: '',
+    password: '',
+  });
+
+  const handleChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+    setError('');
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+
+    try {
+      const response = await loginAPI(formData);
+
+      if (response.data.success) {
+        const { user, token } = response.data;
+
+        if (user.role === 'admin') {
+          setError('Admins should login through admin portal');
+          setLoading(false);
+          return;
+        }
+
+        login(user, token);
+        navigate('/student/dashboard', { replace: true });
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Login failed. Please check your credentials.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white flex flex-col">
       {/* Header */}
-      <nav className="bg-white shadow-sm sticky top-0 z-50 border-b border-gray-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-20">
+      <nav className="bg-white shadow-sm sticky top-0 z-50 border-b border-gray-100 h-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
+          <div className="flex justify-between items-center h-full">
             <div className="flex items-center space-x-2">
               <img src={logo} alt="KLE Tech Logo" className="h-16 w-auto" />
             </div>
-            <div className="flex space-x-6 items-center">
+            <div>
               <Link
-                to="/login"
-                className="text-gray-600 hover:text-kle-red font-medium transition-colors"
+                to="/admin/login"
+                className="text-kle-red font-semibold hover:text-red-800 transition-colors flex items-center"
               >
-                Login
-              </Link>
-              <Link
-                to="/register"
-                className="px-5 py-2 bg-kle-red text-white rounded-md hover:bg-red-700 transition-colors font-medium shadow-sm"
-              >
-                Get Started
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Admin Login
               </Link>
             </div>
           </div>
         </div>
       </nav>
 
-      {/* Hero Section */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-        <div className="text-center">
-          <h1 className="text-5xl md:text-6xl font-extrabold text-gray-900 mb-6 font-sans tracking-tight">
-            Hostel Maintenance
-            <span className="block text-kle-red mt-2">
-              Made Simple
-            </span>
-          </h1>
-          <p className="text-xl text-gray-500 mb-12 max-w-2xl mx-auto font-light">
-            Seamlessly manage accommodation, report issues, and track progress. A centralized platform for the KLE Tech community.
-          </p>
+      {/* Main Content Area - Split Layout */}
+      <div className="flex-1 flex flex-col md:flex-row max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 md:py-12 gap-12">
 
-          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-24">
-            <Link
-              to="/register"
-              className="px-8 py-3 bg-kle-red text-white rounded-md text-lg font-medium hover:bg-red-700 shadow-md transition-colors"
-            >
-              Register as Student
-            </Link>
-            <Link
-              to="/admin/login"
-              className="px-8 py-3 bg-white text-kle-dark border border-gray-300 rounded-md text-lg font-medium hover:bg-gray-50 hover:border-gray-400 transition-colors"
-            >
-              Admin Login
-            </Link>
+        {/* Left Side - Info (60%) */}
+        <div className="w-full md:w-[60%] flex flex-col justify-center space-y-8">
+          <div>
+            <h1 className="text-4xl md:text-6xl font-extrabold text-gray-900 mb-6 font-sans tracking-tight leading-tight">
+              Hostel Maintenance <br />
+              <span className="text-kle-red">Made Simple</span>
+            </h1>
+            <p className="text-lg text-gray-600 mb-8 max-w-lg leading-relaxed">
+              Seamlessly manage accommodation, report issues, and track progress.
+              A centralized platform designed exclusively for the KLE Tech community to ensure
+              a comfortable stay.
+            </p>
+          </div>
+
+          {/* Quick Features List */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="flex items-center p-4 bg-gray-50 rounded-lg border border-gray-100">
+              <div className="bg-red-100 p-2 rounded-full mr-4">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-kle-red" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+              </div>
+              <div>
+                <h3 className="font-bold text-gray-900">Easy Reporting</h3>
+                <p className="text-xs text-gray-500">Raise complaints instantly</p>
+              </div>
+            </div>
+
+            <div className="flex items-center p-4 bg-gray-50 rounded-lg border border-gray-100">
+              <div className="bg-red-100 p-2 rounded-full mr-4">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-kle-red" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <div>
+                <h3 className="font-bold text-gray-900">Real-Time Tracking</h3>
+                <p className="text-xs text-gray-500">Get live status updates</p>
+              </div>
+            </div>
           </div>
         </div>
 
-
-        {/* Features Grid */}
-        <div className="grid md:grid-cols-3 gap-8 mb-20">
-          {/* Feature 1 */}
-          <div className="bg-gray-50 rounded-xl p-8 border border-gray-100 hover:shadow-md transition-shadow group text-center">
-            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mb-6 mx-auto shadow-sm group-hover:scale-110 transition-transform">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-kle-red" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
+        {/* Right Side - Login Form (40%) */}
+        <div className="w-full md:w-[40%] flex flex-col justify-center">
+          <div className="bg-white rounded-xl shadow-xl border border-gray-100 p-8">
+            <div className="text-center mb-6">
+              <h2 className="text-2xl font-bold text-gray-900">Student Login</h2>
+              <p className="text-gray-500 text-sm mt-1">Please sign in to continue</p>
             </div>
-            <h3 className="text-lg font-bold text-gray-900 mb-3">Easy Reporting</h3>
-            <p className="text-gray-500 text-sm">
-              Report maintenance issues instantly. No paperwork needed.
-            </p>
-          </div>
 
-          {/* Feature 2 */}
-          <div className="bg-gray-50 rounded-xl p-8 border border-gray-100 hover:shadow-md transition-shadow group text-center">
-            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mb-6 mx-auto shadow-sm group-hover:scale-110 transition-transform">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-kle-red" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold text-gray-900 mb-3">Real-Time Tracking</h3>
-            <p className="text-gray-500 text-sm">
-              Track your complaint status in real-time. Know exactly when it's resolved.
-            </p>
-          </div>
-
-          {/* Feature 3 */}
-          <div className="bg-gray-50 rounded-xl p-8 border border-gray-100 hover:shadow-md transition-shadow group text-center">
-            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mb-6 mx-auto shadow-sm group-hover:scale-110 transition-transform">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-kle-red" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold text-gray-900 mb-3">Quick Resolution</h3>
-            <p className="text-gray-500 text-sm">
-              Our staff responds quickly to ensure your comfort.
-            </p>
-          </div>
-        </div>
-
-        {/* How It Works Section */}
-        <div className="py-12 border-t border-gray-100">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-gray-900">How It Works</h2>
-            <p className="text-gray-500 mt-2">Simple steps to get your issues resolved</p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-8 relative">
-            <div className="hidden md:block absolute top-12 left-1/6 right-1/6 h-0.5 bg-gray-200 -z-10"></div>
-
-            <div className="text-center relative">
-              <div className="w-24 h-24 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6 border-4 border-white shadow-sm">
-                <span className="text-3xl font-bold text-kle-red">1</span>
+            {error && (
+              <div className="mb-6 p-3 bg-red-50 border-l-4 border-kle-red rounded-r-md">
+                <p className="text-red-700 text-xs font-medium">{error}</p>
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Login & Register</h3>
-              <p className="text-gray-500 text-sm leading-relaxed max-w-xs mx-auto">
-                Use your college ID to log in to the portal securely.
-              </p>
-            </div>
+            )}
 
-            <div className="text-center relative">
-              <div className="w-24 h-24 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6 border-4 border-white shadow-sm">
-                <span className="text-3xl font-bold text-kle-red">2</span>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Email */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  required
+                  className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
+                  placeholder="01fe23bcs100@kletech.ac.in"
+                />
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Raise Complaint</h3>
-              <p className="text-gray-500 text-sm leading-relaxed max-w-xs mx-auto">
-                Select the category, add details, and upload a photo if needed.
-              </p>
-            </div>
 
-            <div className="text-center relative">
-              <div className="w-24 h-24 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6 border-4 border-white shadow-sm">
-                <span className="text-3xl font-bold text-kle-red">3</span>
+              {/* Password */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    value={formData.password}
+                    onChange={handleChange}
+                    required
+                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all pr-12"
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    {showPassword ? (
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    ) : (
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Get Resolved</h3>
-              <p className="text-gray-500 text-sm leading-relaxed max-w-xs mx-auto">
-                Staff will attend to the issue and you'll get notified upon completion.
-              </p>
+
+              {/* Submit Button */}
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 px-4 bg-kle-red text-white rounded-lg font-bold hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-kle-red transition-all shadow-md disabled:opacity-50"
+              >
+                {loading ? 'Logging in...' : 'Login'}
+              </button>
+            </form>
+
+            {/* Registration Link */}
+            <div className="mt-6 pt-6 border-t border-gray-100 text-center">
+              <p className="text-sm text-gray-500 mb-2">New student?</p>
+              <Link
+                to="/register"
+                className="inline-block text-kle-red hover:text-red-700 font-semibold text-sm hover:underline"
+              >
+                Register here
+              </Link>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Footer */}
-      <footer className="bg-kle-dark text-white mt-12 py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid md:grid-cols-3 gap-12 text-center md:text-left">
-            <div>
-              <div className="flex items-center justify-center md:justify-start space-x-2 mb-4">
-                <div className="bg-white p-1 rounded">
-                  <img src={logo} alt="Logo" className="h-8 w-auto" />
-                </div>
-                <span className="text-lg font-bold p-1">KLE Hostel Portal</span>
-              </div>
-              <p className="text-gray-400 text-sm">
-                Excellence in student accommodation and facility management.
-              </p>
-            </div>
-
-            <div>
-              <h3 className="font-bold text-lg mb-4 text-gray-200">Quick Links</h3>
-              <ul className="space-y-2 text-gray-400 text-sm">
-                <li><Link to="/login" className="hover:text-white transition-colors">Student Login</Link></li>
-                <li><Link to="/admin/login" className="hover:text-white transition-colors">Admin Login</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="font-bold text-lg mb-4 text-gray-200">Contact</h3>
-              <ul className="space-y-2 text-gray-400 text-sm">
-                <li>KLE Tech Hostel Management, Hubballi</li>
-                <li>hostel@kletech.ac.in</li>
-                <li>+91 7892524951</li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="pt-8 border-t border-gray-700 mt-8 text-center text-gray-500 text-xs">
-            <p>© 2025 KLE Technological University. All rights reserved.</p>
-          </div>
+      {/* Footer (Simplified) */}
+      <footer className="bg-white border-t border-gray-100 py-6 mt-auto">
+        <div className="max-w-7xl mx-auto px-4 text-center">
+          <p className="text-gray-400 text-xs">
+            © 2025 KLE Technological University. All rights reserved. | <a href="#" className="hover:text-kle-red">Contact Support</a>
+          </p>
         </div>
       </footer>
     </div>

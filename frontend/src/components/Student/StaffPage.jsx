@@ -13,7 +13,38 @@ const StaffPage = () => {
   const fetchStaff = async () => {
     try {
       const response = await getAvailableStaff();
-      setStaff(response.data.staff);
+      const allStaff = response.data.staff;
+
+      // Filter based on current time
+      const now = new Date();
+      const currentHours = now.getHours();
+      const currentMinutes = now.getMinutes();
+      const currentTimeValue = currentHours * 60 + currentMinutes;
+
+      const filterByTime = (staffList) => {
+        return staffList.filter(member => {
+          if (!member.startTime || !member.endTime) return true; // Show if no times set (e.g. legacy)
+
+          const [startH, startM] = member.startTime.split(':').map(Number);
+          const [endH, endM] = member.endTime.split(':').map(Number);
+
+          const startValue = startH * 60 + startM;
+          const endValue = endH * 60 + endM;
+
+          if (endValue < startValue) {
+            // Overnight shift (e.g. 20:00 to 08:00)
+            return currentTimeValue >= startValue || currentTimeValue <= endValue;
+          } else {
+            // Regular day shift
+            return currentTimeValue >= startValue && currentTimeValue <= endValue;
+          }
+        });
+      };
+
+      setStaff({
+        managers: filterByTime(allStaff.managers || []),
+        attendees: filterByTime(allStaff.attendees || [])
+      });
     } catch (error) {
       console.error('Error fetching staff:', error);
     } finally {
@@ -81,8 +112,8 @@ const StaffPage = () => {
           {/* Status Badge */}
           <div className="mt-4 pt-3 border-t border-gray-50">
             <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${member.isAvailable
-                ? 'bg-green-50 text-green-700 border border-green-100'
-                : 'bg-gray-100 text-gray-600 border border-gray-200'
+              ? 'bg-green-50 text-green-700 border border-green-100'
+              : 'bg-gray-100 text-gray-600 border border-gray-200'
               }`}>
               <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${member.isAvailable ? 'bg-green-500' : 'bg-gray-400'
                 }`}></span>

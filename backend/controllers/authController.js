@@ -39,10 +39,10 @@ export const requestOTP = async (req, res) => {
     }
 
     // For students, require room and block
-    if (role === 'student' && (!roomNumber || !block)) {
+    if (role === 'student' && (!roomNumber || !block || !req.body.hostelName)) {
       return res.status(400).json({
         success: false,
-        message: 'Room number and block are required for students',
+        message: 'Hostel Name, Room number and block are required for students',
       });
     }
 
@@ -57,6 +57,7 @@ export const requestOTP = async (req, res) => {
       if (role === 'student') {
         user.roomNumber = roomNumber;
         user.block = block;
+        user.hostelName = req.body.hostelName;
         user.phoneNumber = phoneNumber;
       }
       await user.save();
@@ -68,6 +69,7 @@ export const requestOTP = async (req, res) => {
         role,
         roomNumber: role === 'student' ? roomNumber : undefined,
         block: role === 'student' ? block : undefined,
+        hostelName: role === 'student' ? req.body.hostelName : undefined,
         phoneNumber,
         password: 'temp123', // Temporary password, will be set later
         otp,

@@ -31,7 +31,7 @@ api.interceptors.response.use(
       // Unauthorized - clear token and redirect to login
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/login';
+      window.location.href = '/';
     }
     return Promise.reject(error);
   }
@@ -84,11 +84,11 @@ export const getComplaintStats = () => api.get('/complaints/stats');
 export const submitFeedback = (id, data) => api.put(`/complaints/${id}/feedback`, data);
 
 // Admin: Update complaint status
-export const updateComplaintStatus = (id, status) => 
+export const updateComplaintStatus = (id, status) =>
   api.put(`/complaints/${id}/status`, { status });
 
 // Admin: Assign complaint to staff
-export const assignComplaint = (id, staffId) => 
+export const assignComplaint = (id, staffId) =>
   api.put(`/complaints/${id}/assign`, { staffId });
 
 // Admin: Delete complaint
@@ -109,7 +109,7 @@ export const addStaff = (data) => api.post('/staff', data);
 export const updateStaff = (id, data) => api.put(`/staff/${id}`, data);
 
 // Admin: Toggle staff availability
-export const toggleStaffAvailability = (id, data) => 
+export const toggleStaffAvailability = (id, data) =>
   api.put(`/staff/${id}/availability`, data);
 
 // Admin: Delete staff

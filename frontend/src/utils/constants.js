@@ -31,6 +31,14 @@ export const PRIORITIES = [
 // Hostel Blocks
 export const BLOCKS = ['A', 'B', 'C', 'D'];
 
+export const HOSTEL_NAMES = [
+  'Sahyadri',
+  'Nrupatunga',
+  'Shambhavi',
+  'Shalamala',
+  'Saraswati'
+];
+
 // API Base URL
 export const API_BASE_URL = 'http://localhost:5000/api';
 

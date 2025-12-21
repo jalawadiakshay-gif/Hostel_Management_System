@@ -75,6 +75,7 @@ const RaiseComplaint = () => {
       data.append('category', formData.category);
       data.append('roomNumber', formData.roomNumber);
       data.append('block', formData.block);
+      data.append('hostelName', user.hostelName);
       data.append('priority', formData.priority);
 
       if (formData.image) {
@@ -84,10 +85,10 @@ const RaiseComplaint = () => {
       const response = await createComplaint(data);
 
       if (response.data.success) {
-        setSuccess(true);
+        setSuccess(response.data.complaint.complaintId || 'Success');
         setTimeout(() => {
           navigate('/student/complaints');
-        }, 2000);
+        }, 3000);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to submit complaint. Please try again.');
@@ -115,7 +116,9 @@ const RaiseComplaint = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
               <div>
-                <p className="text-green-800 font-semibold">Complaint submitted successfully!</p>
+                <p className="text-green-800 font-semibold">
+                  Complaint submitted successfully! ID: <span className="font-bold">{success}</span>
+                </p>
                 <p className="text-green-700 text-sm">Redirecting to complaints page...</p>
               </div>
             </div>

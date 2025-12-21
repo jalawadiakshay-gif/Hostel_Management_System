@@ -36,11 +36,19 @@ testConnection();
 export const sendOTPEmail = async (email, otp, name = 'User') => {
   try {
     const transporter = createTransporter();
-    
+
+    // Construct path to logo
+    const logoPath = 'e:\\Web_Portal\\frontend\\src\\assets\\kle_logo.png';
+
     const mailOptions = {
       from: `"KLE Hostel Portal" <${process.env.EMAIL_FROM}>`,
       to: email,
       subject: 'Email Verification - KLE Hostel Portal',
+      attachments: [{
+        filename: 'kle_logo.png',
+        path: logoPath,
+        cid: 'klelogo'
+      }],
       html: `
         <!DOCTYPE html>
         <html>
@@ -48,95 +56,120 @@ export const sendOTPEmail = async (email, otp, name = 'User') => {
           <style>
             body {
               font-family: Arial, sans-serif;
-              line-height: 1.6;
               color: #333;
-              background-color: #f5f5f5;
+              background-color: #fff;
+              margin: 0;
               padding: 20px;
             }
             .container {
               max-width: 600px;
               margin: 0 auto;
-              background: white;
-              border-radius: 10px;
-              padding: 30px;
-              box-shadow: 0 2px 10px rgba(0,0,0,0.1);
             }
+            
+            /* Header Centered */
             .header {
               text-align: center;
-              margin-bottom: 30px;
-              padding-bottom: 20px;
-              border-bottom: 2px solid #4a6ee0;
+              margin-bottom: 25px;
             }
-            .header h1 {
-              color: #4a6ee0;
+            .logo {
+              max-width: 100px;
+              height: auto;
               margin-bottom: 10px;
             }
-            .content {
+            .header-title {
+              font-size: 20px;
+              font-weight: bold;
+              color: #b0100d; /* KLE Red */
+              margin: 0;
+            }
+            .header-subtitle {
+              font-size: 14px;
+              color: #666;
+              margin: 5px 0 0 0;
+            }
+            
+            hr {
+              border: 0;
+              border-top: 1px solid #eee;
               margin: 20px 0;
             }
+            
+            /* OTP Box */
             .otp-box {
-              background: #f8f9fa;
-              border: 2px solid #4a6ee0;
-              padding: 25px;
-              margin: 25px 0;
-              text-align: center;
+              background-color: #f8f9fa;
+              border: 1px solid #e1e4e8;
               border-radius: 8px;
+              padding: 30px;
+              text-align: center;
+              margin: 25px 0;
             }
             .otp-code {
-              font-size: 36px;
-              font-weight: bold;
-              color: #4a6ee0;
-              letter-spacing: 5px;
               font-family: monospace;
+              font-size: 32px;
+              font-weight: bold;
+              color: #b0100d;
+              letter-spacing: 5px;
               margin: 15px 0;
             }
-            .info-box {
-              background: #fff8e1;
-              border: 1px solid #ffd54f;
-              padding: 15px;
-              border-radius: 6px;
-              margin: 20px 0;
+            .otp-label {
+              color: #666;
+              font-size: 14px;
+              text-transform: uppercase;
+              letter-spacing: 1px;
             }
+            .expiry {
+              font-size: 13px;
+              color: #888;
+            }
+            
+            .warning-text {
+              font-size: 13px;
+              color: #666;
+              text-align: center;
+              margin-top: 20px;
+              background-color: #fff3cd;
+              color: #856404;
+              padding: 10px;
+              border-radius: 4px;
+            }
+
             .footer {
               text-align: center;
-              margin-top: 30px;
-              padding-top: 20px;
-              border-top: 1px solid #eee;
-              color: #666;
               font-size: 12px;
+              color: #888;
+              margin-top: 40px;
+              border-top: 1px solid #eee;
+              padding-top: 20px;
             }
           </style>
         </head>
         <body>
           <div class="container">
+            
             <div class="header">
-              <h1>KLE Hostel Portal</h1>
-              <p>Email Verification Required</p>
+               <img src="cid:klelogo" alt="KLE Logo" class="logo" />
+               <h1 class="header-title">Email Verification</h1>
+               <p class="header-subtitle">Hostel Maintenance Portal</p>
+            </div>
+
+            <hr />
+            
+            <p>Hello <strong>${name}</strong>,</p>
+            <p>Thank you for registering. Please use the OTP below to verify your email address:</p>
+            
+            <div class="otp-box">
+              <div class="otp-label">Your Verification Code</div>
+              <div class="otp-code">${otp}</div>
+              <div class="expiry">Valid for 1 minute</div>
             </div>
             
-            <div class="content">
-              <p>Hello <strong>${name}</strong>,</p>
-              
-              <p>Thank you for registering with KLE Hostel Maintenance Portal. 
-              Please use the OTP below to verify your email address:</p>
-              
-              <div class="otp-box">
-                <p style="margin:0; color:#666;">Your verification code:</p>
-                <div class="otp-code">${otp}</div>
-                <p style="margin:10px 0 0 0; color:#666;">Valid for 1 minute </p>
-              </div>
-              
-              <div class="info-box">
-                <p style="margin:0; color:#d32f2f; font-weight:bold;">⚠️ Security Notice</p>
-                <p style="margin:8px 0 0 0; color:#666;">Do not share this OTP with anyone. KLE staff will never ask for your verification code.</p>
-              </div>
-              
-              <p>If you didn't request this, please ignore this email.</p>
+            <div class="warning-text">
+              Do not share this OTP with anyone.
             </div>
-            
+
             <div class="footer">
-              <p>KLE Technological University - Hostel Management</p>
-              <p>This is an automated email, please do not reply.</p>
+              KLE Technological University - Hostel Management System<br>
+              This is an automated notification.
             </div>
           </div>
         </body>
@@ -146,7 +179,7 @@ export const sendOTPEmail = async (email, otp, name = 'User') => {
 
     const info = await transporter.sendMail(mailOptions);
     console.log('✅ Verification email sent to', email, info.messageId);
-    
+
     transporter.close();
     return { success: true, messageId: info.messageId };
   } catch (error) {
@@ -156,7 +189,7 @@ export const sendOTPEmail = async (email, otp, name = 'User') => {
 };
 
 // Function to send complaint status update email
-export const sendStatusUpdateEmail = async (email, complaintTitle, status, name = 'Student') => {
+export const sendStatusUpdateEmail = async (email, complaintTitle, status, name = 'Student', complaintId = 'N/A') => {
   if (!status) {
     console.log('⚠️ Status is undefined, skipping email');
     return;
@@ -164,18 +197,28 @@ export const sendStatusUpdateEmail = async (email, complaintTitle, status, name 
 
   try {
     const transporter = createTransporter();
-    
+
+    // Construct path to logo
+    const logoPath = 'e:\\Web_Portal\\frontend\\src\\assets\\kle_logo.png';
+
     const getStatusColor = (status) => {
-      const statusLower = status.toLowerCase();
-      if (statusLower.includes('resolved')) return '#10b981';
-      if (statusLower.includes('progress')) return '#f59e0b';
-      return '#6b7280';
+      const s = status.toLowerCase();
+      if (s.includes('resolved')) return '#10b981'; // Green
+      if (s.includes('progress')) return '#f59e0b'; // Orange
+      return '#6b7280'; // Gray
     };
+
+    const statusColor = getStatusColor(status);
 
     const mailOptions = {
       from: `"KLE Hostel Portal" <${process.env.EMAIL_FROM}>`,
       to: email,
-      subject: `Complaint Status Update - ${complaintTitle}`,
+      subject: `[#${complaintId}] Complaint Status Update`,
+      attachments: [{
+        filename: 'kle_logo.png',
+        path: logoPath,
+        cid: 'klelogo'
+      }],
       html: `
         <!DOCTYPE html>
         <html>
@@ -183,90 +226,125 @@ export const sendStatusUpdateEmail = async (email, complaintTitle, status, name 
           <style>
             body {
               font-family: Arial, sans-serif;
-              line-height: 1.6;
               color: #333;
-              background-color: #f5f5f5;
+              background-color: #fff;
+              margin: 0;
               padding: 20px;
             }
             .container {
               max-width: 600px;
               margin: 0 auto;
-              background: white;
-              border-radius: 10px;
-              padding: 30px;
-              box-shadow: 0 2px 10px rgba(0,0,0,0.1);
             }
+            
+            /* Header Centered */
             .header {
               text-align: center;
-              margin-bottom: 30px;
-              padding-bottom: 20px;
-              border-bottom: 2px solid #4a6ee0;
+              margin-bottom: 25px;
             }
-            .header h1 {
-              color: #4a6ee0;
+            .logo {
+              max-width: 100px;
+              height: auto;
               margin-bottom: 10px;
             }
-            .status-box {
-              background: #f8f9fa;
-              padding: 25px;
-              margin: 25px 0;
-              text-align: center;
-              border-radius: 8px;
-              border-left: 5px solid ${getStatusColor(status)};
-            }
-            .status-text {
-              font-size: 28px;
+            .header-title {
+              font-size: 20px;
               font-weight: bold;
-              color: ${getStatusColor(status)};
-              margin: 10px 0;
+              color: #b0100d; /* KLE Red */
+              margin: 0;
             }
-            .details {
-              background: #f0f4ff;
-              padding: 20px;
-              border-radius: 6px;
+            .header-subtitle {
+              font-size: 14px;
+              color: #666;
+              margin: 5px 0 0 0;
+            }
+            
+            hr {
+              border: 0;
+              border-top: 1px solid #eee;
               margin: 20px 0;
             }
+            
+            /* Details Box */
+            .details-box {
+              background-color: #f8f9fa;
+              padding: 25px;
+              border-radius: 8px;
+              margin: 25px 0;
+              border: 1px solid #eee;
+            }
+            .details-row {
+              margin-bottom: 12px;
+              font-size: 15px;
+            }
+            .details-row:last-child {
+              margin-bottom: 0;
+            }
+            .label {
+              font-weight: bold;
+              color: #555;
+              display: inline-block;
+              width: 100px;
+            }
+            
+            /* Status Styling inside details */
+            .status-badge {
+              font-weight: bold;
+              color: ${statusColor};
+              font-size: 16px;
+            }
+
             .footer {
               text-align: center;
-              margin-top: 30px;
-              padding-top: 20px;
-              border-top: 1px solid #eee;
-              color: #666;
               font-size: 12px;
+              color: #888;
+              margin-top: 40px;
+              border-top: 1px solid #eee;
+              padding-top: 20px;
             }
           </style>
         </head>
         <body>
           <div class="container">
+            
             <div class="header">
-              <h1>Complaint Status Update</h1>
-              <p>KLE Hostel Maintenance Portal</p>
+               <img src="cid:klelogo" alt="KLE Logo" class="logo" />
+               <h1 class="header-title">Status Update</h1>
+               <p class="header-subtitle">Hostel Maintenance Portal</p>
             </div>
+
+            <hr />
             
-            <div>
-              <p>Hello <strong>${name}</strong>,</p>
-              
-              <p>Your complaint status has been updated:</p>
-              
-              <div class="details">
-                <p><strong>Complaint:</strong> ${complaintTitle}</p>
-                <p><strong>Updated:</strong> ${new Date().toLocaleDateString('en-IN')}</p>
+            <p>Hello <strong>${name}</strong>,</p>
+            <p>Your complaint status has been updated:</p>
+            
+            <div class="details-box">
+               <div class="details-row">
+                <span class="label">Complaint:</span> ${complaintTitle}
               </div>
               
-              <div class="status-box">
-                <p style="margin:0; color:#666;">New Status</p>
-                <div class="status-text">${status}</div>
-                ${status.toLowerCase().includes('resolved') ? 
-                  '<p style="margin:15px 0 0 0; color:#666;">✅ Your complaint has been resolved. Please provide feedback.</p>' : 
-                  ''}
+              <div class="details-row">
+                <span class="label">Status:</span> 
+                <span class="status-badge">${status}</span>
               </div>
               
-              <p>Login to your dashboard to view complete details.</p>
+              <div class="details-row">
+                <span class="label">Date:</span> ${new Date().toLocaleDateString('en-IN')}
+              </div>
+              
+              <div class="details-row">
+                 <span class="label">ID:</span> #${complaintId}
+              </div>
             </div>
-            
+
+            <p style="font-size: 14px; color: #666;">
+              ${status.toLowerCase() === 'resolved'
+          ? 'Since this issue is resolved, please verify it in your room.'
+          : 'We are working on it.'}
+            </p>
+
             <div class="footer">
-              <p>KLE Technological University - Hostel Management System</p>
-              <p>This is an automated notification.</p>
+              KLE Technological University - Hostel Management System<br>
+              This is an automated notification.
             </div>
           </div>
         </body>
@@ -276,7 +354,7 @@ export const sendStatusUpdateEmail = async (email, complaintTitle, status, name 
 
     await transporter.sendMail(mailOptions);
     console.log('✅ Status update email sent to', email);
-    
+
     transporter.close();
   } catch (error) {
     console.error('❌ Error sending status email:', error.message);

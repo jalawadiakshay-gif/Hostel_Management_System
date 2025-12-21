@@ -14,6 +14,8 @@ const ManageStaff = () => {
     role: 'Attendee',
     phone: '',
     shift: '',
+    startTime: '',
+    endTime: '',
     specialization: 'General',
   });
 
@@ -48,16 +50,61 @@ const ManageStaff = () => {
     }
   };
 
+
+
+  const parseShiftToTimes = (shiftString) => {
+    try {
+      const lower = shiftString.toLowerCase().replace(/\./g, '');
+      const regex = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:to|-)?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/;
+      const match = lower.match(regex);
+
+      if (!match) return { startTime: '00:00', endTime: '00:00' };
+
+      const to24 = (h, m, ap) => {
+        let hour = parseInt(h);
+        const min = m ? parseInt(m) : 0;
+        if (ap === 'pm' && hour !== 12) hour += 12;
+        if (ap === 'am' && hour === 12) hour = 0;
+        return `${hour.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
+      };
+
+      const [_, h1, m1, ap1, h2, m2, ap2] = match;
+      return {
+        startTime: to24(h1, m1, ap1),
+        endTime: to24(h2, m2, ap2)
+      };
+    } catch (e) {
+      return { startTime: '00:00', endTime: '00:00' };
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setActionLoading(true);
 
+    // Frontend Validation
+    if (formData.name.trim().length < 3) {
+      alert('Name must be at least 3 characters long');
+      setActionLoading(false);
+      return;
+    }
+
+    if (!/^[6-9]\d{9}$/.test(formData.phone.replace(/\D/g, ''))) {
+      alert('Please enter a valid 10-digit phone number');
+      setActionLoading(false);
+      return;
+    }
+
+    // Parse extracted times from manual shift string
+    const { startTime, endTime } = parseShiftToTimes(formData.shift);
+    const finalData = { ...formData, startTime, endTime };
+
     try {
       if (editingStaff) {
-        await updateStaff(editingStaff._id, formData);
+        await updateStaff(editingStaff._id, finalData);
         alert('Staff member updated successfully!');
       } else {
-        await addStaff(formData);
+        await addStaff(finalData);
         alert('Staff member added successfully!');
       }
 
@@ -70,6 +117,7 @@ const ManageStaff = () => {
       setActionLoading(false);
     }
   };
+
 
   const handleEdit = (member) => {
     setEditingStaff(member);
@@ -287,9 +335,10 @@ const ManageStaff = () => {
                     value={formData.shift}
                     onChange={(e) => setFormData({ ...formData, shift: e.target.value })}
                     required
-                    placeholder="e.g., 09:00 AM - 05:00 PM"
+                    placeholder="e.g., 09am to 05pm"
                     className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
                   />
+                  <p className="text-xs text-gray-500 mt-1">Format: 09am to 05pm</p>
                 </div>
 
                 <div>

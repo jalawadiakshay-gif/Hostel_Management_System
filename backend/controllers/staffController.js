@@ -93,13 +93,30 @@ export const getStaff = async (req, res) => {
 // @access  Private (Admin)
 export const addStaff = async (req, res) => {
   try {
-    const { name, role, phone, shift, hostelName, specialization, isAvailable, notes } = req.body;
+    const { name, role, phone, shift, startTime, endTime, hostelName, specialization, isAvailable, notes } = req.body;
 
     // Validate required fields
-    if (!name || !role || !phone || !shift) {
+    if (!name || !role || !phone || !shift || !startTime || !endTime) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide all required fields (name, role, phone, shift)',
+        message: 'Please provide all required fields (name, role, phone, shift, start/end time)',
+      });
+    }
+
+    // Strict Validation
+    if (name.trim().length < 3 || /^(.)\1+$/.test(name.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name must be at least 3 characters long and valid',
+      });
+    }
+
+    // Phone validation (10 digits)
+    const phoneRegex = /^[6-9]\d{9}$/;
+    if (!phoneRegex.test(phone.replace(/\D/g, ''))) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid 10-digit phone number',
       });
     }
 
@@ -108,6 +125,8 @@ export const addStaff = async (req, res) => {
       role,
       phone,
       shift,
+      startTime,
+      endTime,
       hostelName: hostelName || 'Nrupatunga Hostel',
       specialization: specialization || 'General',
       isAvailable: isAvailable !== undefined ? isAvailable : true,
@@ -133,7 +152,7 @@ export const addStaff = async (req, res) => {
 // @access  Private (Admin)
 export const updateStaff = async (req, res) => {
   try {
-    const { name, role, phone, shift, hostelName, specialization, isAvailable, notes } = req.body;
+    const { name, role, phone, shift, startTime, endTime, hostelName, specialization, isAvailable, notes } = req.body;
 
     const staff = await Staff.findById(req.params.id);
 
@@ -144,11 +163,27 @@ export const updateStaff = async (req, res) => {
       });
     }
 
+    // Validation if updating name or phone
+    if (name) {
+      if (name.trim().length < 3 || /^(.)\1+$/.test(name.trim())) {
+        return res.status(400).json({ success: false, message: 'Name must be at least 3 characters long' });
+      }
+      staff.name = name;
+    }
+
+    if (phone) {
+      const phoneRegex = /^[6-9]\d{9}$/;
+      if (!phoneRegex.test(phone.replace(/\D/g, ''))) {
+        return res.status(400).json({ success: false, message: 'Please enter a valid 10-digit phone number' });
+      }
+      staff.phone = phone;
+    }
+
     // Update fields
-    if (name) staff.name = name;
     if (role) staff.role = role;
-    if (phone) staff.phone = phone;
     if (shift) staff.shift = shift;
+    if (startTime) staff.startTime = startTime;
+    if (endTime) staff.endTime = endTime;
     if (hostelName) staff.hostelName = hostelName;
     if (specialization) staff.specialization = specialization;
     if (isAvailable !== undefined) staff.isAvailable = isAvailable;
@@ -255,7 +290,9 @@ export const initializeStaff = async (req, res) => {
         name: 'BASAYYA VASTRAD',
         role: 'Manager',
         phone: '7353112608',
-        shift: '09am to 05pm',
+        shift: '09:00 AM - 05:00 PM',
+        startTime: '09:00',
+        endTime: '17:00',
         hostelName: 'Nrupatunga Hostel',
         isAvailable: true,
       },
@@ -263,15 +300,19 @@ export const initializeStaff = async (req, res) => {
         name: 'VIJAY BALARADDI',
         role: 'Manager',
         phone: '7829063032',
-        shift: '12pm to 08pm',
+        shift: '12:00 PM - 08:00 PM',
+        startTime: '12:00',
+        endTime: '20:00',
         hostelName: 'Nrupatunga Hostel',
         isAvailable: true,
       },
       {
         name: 'Totayya B',
         role: 'Manager',
-        phone: '+917090013220',
-        shift: '08pm to 08am',
+        phone: '7090013220',
+        shift: '08:00 PM - 08:00 AM',
+        startTime: '20:00',
+        endTime: '08:00',
         hostelName: 'Nrupatunga Hostel',
         isAvailable: true,
       },
@@ -279,8 +320,10 @@ export const initializeStaff = async (req, res) => {
       {
         name: 'PARASHURAM KALYANI',
         role: 'Attendee',
-        phone: '+91 89719 30985',
+        phone: '8971930985',
         shift: 'Week off',
+        startTime: '00:00',
+        endTime: '00:00',
         hostelName: 'Nrupatunga Hostel',
         isAvailable: false,
         notes: 'Week off',
@@ -288,32 +331,40 @@ export const initializeStaff = async (req, res) => {
       {
         name: 'Venkatesh Lingaraddi',
         role: 'Attendee',
-        phone: '+91 63668 7882',
-        shift: '08am to 04pm',
+        phone: '6366817882',
+        shift: '08:00 AM - 04:00 PM',
+        startTime: '08:00',
+        endTime: '16:00',
         hostelName: 'Nrupatunga Hostel',
         isAvailable: true,
       },
       {
         name: 'Vinayak Aivarapalli',
         role: 'Attendee',
-        phone: '+91 96116 01988',
-        shift: '12pm to 08pm',
+        phone: '9611601988',
+        shift: '12:00 PM - 08:00 PM',
+        startTime: '12:00',
+        endTime: '20:00',
         hostelName: 'Nrupatunga Hostel',
         isAvailable: true,
       },
       {
         name: 'Paramesh Balaraddi',
         role: 'Attendee',
-        phone: '84310 59051',
-        shift: '08pm to 08am',
+        phone: '8431059051',
+        shift: '08:00 PM - 08:00 AM',
+        startTime: '20:00',
+        endTime: '08:00',
         hostelName: 'Nrupatunga Hostel',
         isAvailable: true,
       },
       {
         name: 'BASAVARAJ KARIGAR',
         role: 'Attendee',
-        phone: '+917338605877',
-        shift: '08pm to 08am',
+        phone: '7338605877',
+        shift: '08:00 PM - 08:00 AM',
+        startTime: '20:00',
+        endTime: '08:00',
         hostelName: 'Nrupatunga Hostel',
         isAvailable: true,
       },
