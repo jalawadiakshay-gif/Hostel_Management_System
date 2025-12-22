@@ -14,10 +14,6 @@ const categorySchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
-    icon: {
-      type: String,
-      default: '🔧', // Emoji or icon class
-    },
     complaintCount: {
       type: Number,
       default: 0,
@@ -58,11 +54,11 @@ categorySchema.statics.getAllWithCounts = async function () {
 // Static method to initialize default categories
 categorySchema.statics.initializeCategories = async function () {
   const defaultCategories = [
-    { name: 'Plumbing', description: 'Water leaks, pipe issues, drainage', icon: '🚰' },
-    { name: 'Electrical', description: 'Power issues, lights, switches', icon: '💡' },
-    { name: 'Carpentry', description: 'Furniture, doors, windows', icon: '🪛' },
-    { name: 'Cleaning', description: 'Room cleaning, waste disposal', icon: '🧹' },
-    { name: 'Other', description: 'General maintenance issues', icon: '🔧' },
+    { name: 'Plumbing', description: 'Water leaks, pipe issues, drainage' },
+    { name: 'Electrical', description: 'Power issues, lights, switches' },
+    { name: 'Carpentry', description: 'Furniture, doors, windows' },
+    { name: 'Cleaning', description: 'Room cleaning, waste disposal' },
+    { name: 'Other', description: 'General maintenance issues' },
   ];
 
   for (const category of defaultCategories) {
