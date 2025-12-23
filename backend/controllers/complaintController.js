@@ -78,7 +78,7 @@ export const createComplaint = async (req, res) => {
 // @access  Private
 export const getComplaints = async (req, res) => {
   try {
-    const { status, category, hostel } = req.query;
+    const { status, category, hostel, search } = req.query;
 
     let query = {};
 
@@ -100,6 +100,16 @@ export const getComplaints = async (req, res) => {
     // Filter by hostel
     if (hostel) {
       query.hostelName = hostel;
+    }
+
+    // Search functionality
+    if (search) {
+      const searchRegex = new RegExp(search, 'i');
+      query.$or = [
+        { complaintId: searchRegex },
+        { title: searchRegex },
+        { description: searchRegex }
+      ];
     }
 
     const complaints = await Complaint.find(query)

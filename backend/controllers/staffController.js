@@ -40,16 +40,25 @@ export const getAvailableStaff = async (req, res) => {
   try {
     const staff = await Staff.find({ isAvailable: true }).sort({ role: 1, name: 1 });
 
+    // START MODIFICATION
+    let filteredStaff = staff;
+
+    // Filter by hostel if user is a student
+    if (req.user && req.user.role === 'student' && req.user.hostelName) {
+      filteredStaff = staff.filter(s => s.hostels && s.hostels.includes(req.user.hostelName));
+    }
+    // END MODIFICATION
+
     // Group by role
-    const managers = staff.filter((s) => s.role === 'Manager');
-    const attendees = staff.filter((s) => s.role === 'Attendee');
+    const managers = filteredStaff.filter((s) => s.role === 'Manager');
+    const attendees = filteredStaff.filter((s) => s.role === 'Attendee');
 
     res.status(200).json({
       success: true,
       staff: {
         managers,
         attendees,
-        total: staff.length,
+        total: filteredStaff.length,
       },
     });
   } catch (error) {
@@ -93,7 +102,7 @@ export const getStaff = async (req, res) => {
 // @access  Private (Admin)
 export const addStaff = async (req, res) => {
   try {
-    const { name, role, phone, shift, startTime, endTime, hostelName, specialization, isAvailable, notes } = req.body;
+    const { name, role, phone, shift, startTime, endTime, hostels, specialization, isAvailable, notes } = req.body;
 
     // Validate required fields
     if (!name || !role || !phone || !shift || !startTime || !endTime) {
@@ -127,7 +136,7 @@ export const addStaff = async (req, res) => {
       shift,
       startTime,
       endTime,
-      hostelName: hostelName || 'Nrupatunga Hostel',
+      hostels: hostels || ['Nrupatunga Hostel'],
       specialization: specialization || 'General',
       isAvailable: isAvailable !== undefined ? isAvailable : true,
       notes: notes || '',
@@ -152,7 +161,7 @@ export const addStaff = async (req, res) => {
 // @access  Private (Admin)
 export const updateStaff = async (req, res) => {
   try {
-    const { name, role, phone, shift, startTime, endTime, hostelName, specialization, isAvailable, notes } = req.body;
+    const { name, role, phone, shift, startTime, endTime, hostels, specialization, isAvailable, notes } = req.body;
 
     const staff = await Staff.findById(req.params.id);
 
@@ -184,7 +193,7 @@ export const updateStaff = async (req, res) => {
     if (shift) staff.shift = shift;
     if (startTime) staff.startTime = startTime;
     if (endTime) staff.endTime = endTime;
-    if (hostelName) staff.hostelName = hostelName;
+    if (hostels) staff.hostels = hostels;
     if (specialization) staff.specialization = specialization;
     if (isAvailable !== undefined) staff.isAvailable = isAvailable;
     if (notes !== undefined) staff.notes = notes;
@@ -293,7 +302,7 @@ export const initializeStaff = async (req, res) => {
         shift: '09:00 AM - 05:00 PM',
         startTime: '09:00',
         endTime: '17:00',
-        hostelName: 'Nrupatunga Hostel',
+        hostels: ['Nrupatunga Hostel', 'Sahyadri'],
         isAvailable: true,
       },
       {
@@ -303,7 +312,7 @@ export const initializeStaff = async (req, res) => {
         shift: '12:00 PM - 08:00 PM',
         startTime: '12:00',
         endTime: '20:00',
-        hostelName: 'Nrupatunga Hostel',
+        hostels: ['Nrupatunga Hostel'],
         isAvailable: true,
       },
       {
@@ -313,7 +322,7 @@ export const initializeStaff = async (req, res) => {
         shift: '08:00 PM - 08:00 AM',
         startTime: '20:00',
         endTime: '08:00',
-        hostelName: 'Nrupatunga Hostel',
+        hostels: ['Nrupatunga Hostel'],
         isAvailable: true,
       },
       // Attendees
@@ -324,7 +333,7 @@ export const initializeStaff = async (req, res) => {
         shift: 'Week off',
         startTime: '00:00',
         endTime: '00:00',
-        hostelName: 'Nrupatunga Hostel',
+        hostels: ['Nrupatunga Hostel'],
         isAvailable: false,
         notes: 'Week off',
       },
@@ -335,7 +344,7 @@ export const initializeStaff = async (req, res) => {
         shift: '08:00 AM - 04:00 PM',
         startTime: '08:00',
         endTime: '16:00',
-        hostelName: 'Nrupatunga Hostel',
+        hostels: ['Nrupatunga Hostel'],
         isAvailable: true,
       },
       {
@@ -345,7 +354,7 @@ export const initializeStaff = async (req, res) => {
         shift: '12:00 PM - 08:00 PM',
         startTime: '12:00',
         endTime: '20:00',
-        hostelName: 'Nrupatunga Hostel',
+        hostels: ['Nrupatunga Hostel'],
         isAvailable: true,
       },
       {
@@ -355,7 +364,7 @@ export const initializeStaff = async (req, res) => {
         shift: '08:00 PM - 08:00 AM',
         startTime: '20:00',
         endTime: '08:00',
-        hostelName: 'Nrupatunga Hostel',
+        hostels: ['Nrupatunga Hostel'],
         isAvailable: true,
       },
       {
@@ -365,7 +374,7 @@ export const initializeStaff = async (req, res) => {
         shift: '08:00 PM - 08:00 AM',
         startTime: '20:00',
         endTime: '08:00',
-        hostelName: 'Nrupatunga Hostel',
+        hostels: ['Nrupatunga Hostel'],
         isAvailable: true,
       },
     ];

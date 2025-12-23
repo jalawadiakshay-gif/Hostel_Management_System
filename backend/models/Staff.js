@@ -33,11 +33,11 @@ const staffSchema = new mongoose.Schema(
       type: String, // Format: "HH:mm" (24-hour)
       required: [true, 'End time is required'],
     },
-    hostelName: {
-      type: String,
-      required: [true, 'Hostel name is required'],
-      default: 'Nrupatunga Hostel',
-      trim: true,
+    hostels: {
+      type: [String],
+      required: [true, 'At least one hostel must be assigned'],
+      default: ['Nrupatunga Hostel'],
+      // enum: ['Sahyadri', 'Nrupatunga', 'Shambhavi', 'Shalamala', 'Saraswati'], // validation handled in controller
     },
     isAvailable: {
       type: Boolean,

@@ -10,13 +10,18 @@ const AdminComplaints = () => {
   const [filter, setFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [hostelFilter, setHostelFilter] = useState('all');
+  const [search, setSearch] = useState('');
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
-    fetchData();
-  }, [filter, categoryFilter, hostelFilter]);
+    const timeoutId = setTimeout(() => {
+      fetchData();
+    }, 500); // Debounce search
+
+    return () => clearTimeout(timeoutId);
+  }, [filter, categoryFilter, hostelFilter, search]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -25,6 +30,7 @@ const AdminComplaints = () => {
       if (filter !== 'all') params.status = filter;
       if (categoryFilter !== 'all') params.category = categoryFilter;
       if (hostelFilter !== 'all') params.hostel = hostelFilter;
+      if (search) params.search = search;
 
       const [complaintsRes, staffRes] = await Promise.all([
         getComplaints(params),
@@ -100,6 +106,24 @@ const AdminComplaints = () => {
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">Manage Complaints</h1>
           <p className="text-gray-600 mt-2">View, assign, and resolve student complaints</p>
+        </div>
+
+        {/* Search Bar */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6 mb-6">
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <svg className="h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clipRule="evenodd" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-kle-red focus:border-kle-red sm:text-sm transition duration-150 ease-in-out"
+              placeholder="Search by Complaint ID (CMP-XXXXXX), title, or description..."
+            />
+          </div>
         </div>
 
         {/* Filters */}

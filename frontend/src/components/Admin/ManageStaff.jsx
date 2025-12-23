@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getAllStaff, addStaff, updateStaff, toggleStaffAvailability, deleteStaff, initializeStaff } from '../../services/api';
+import { HOSTEL_NAMES } from '../../utils/constants';
 import Navbar from '../Shared/Navbar';
 
 const ManageStaff = () => {
@@ -14,9 +15,9 @@ const ManageStaff = () => {
     role: 'Attendee',
     phone: '',
     shift: '',
-    startTime: '',
-    endTime: '',
+
     specialization: 'General',
+    hostels: [],
   });
 
   useEffect(() => {
@@ -127,6 +128,7 @@ const ManageStaff = () => {
       phone: member.phone,
       shift: member.shift,
       specialization: member.specialization || 'General',
+      hostels: member.hostels || [],
     });
     setShowModal(true);
   };
@@ -175,6 +177,7 @@ const ManageStaff = () => {
       phone: '',
       shift: '',
       specialization: 'General',
+      hostels: [],
     });
     setEditingStaff(null);
     setShowModal(false);
@@ -284,95 +287,135 @@ const ManageStaff = () => {
         {/* Add/Edit Modal */}
         {showModal && (
           <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
-            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 border border-gray-100 transform transition-all scale-100">
-              <h3 className="text-xl font-bold text-gray-900 mb-6 border-b border-gray-100 pb-4 flex items-center">
+            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full border border-gray-100 transform transition-all scale-100 max-h-[90vh] flex flex-col overflow-hidden">
+              <div className="p-6 border-b border-gray-100 flex-shrink-0 flex items-center bg-white z-10">
                 <div className="h-8 w-1 bg-kle-red rounded-full mr-3"></div>
-                {editingStaff ? 'Edit Staff Member' : 'Add New Staff Member'}
-              </h3>
+                <h3 className="text-xl font-bold text-gray-900">
+                  {editingStaff ? 'Edit Staff Member' : 'Add New Staff Member'}
+                </h3>
+              </div>
 
-              <form onSubmit={handleSubmit} className="space-y-5">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Name *</label>
-                  <input
-                    type="text"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    required
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
-                    placeholder="Enter staff name"
-                  />
-                </div>
+              <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
+                <form id="staffForm" onSubmit={handleSubmit} className="space-y-5">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Name *</label>
+                    <input
+                      type="text"
+                      value={formData.name}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      required
+                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
+                      placeholder="Enter staff name"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Role *</label>
-                  <select
-                    value={formData.role}
-                    onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                    required
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all bg-white hover:border-gray-400"
-                  >
-                    <option value="Manager">Manager</option>
-                    <option value="Attendee">Attender</option>
-                  </select>
-                </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Role *</label>
+                    <select
+                      value={formData.role}
+                      onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                      required
+                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all bg-white hover:border-gray-400"
+                    >
+                      <option value="Manager">Manager</option>
+                      <option value="Attendee">Attender</option>
+                    </select>
+                  </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone *</label>
-                  <input
-                    type="tel"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    required
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
-                    placeholder="Enter phone number"
-                  />
-                </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone *</label>
+                    <input
+                      type="tel"
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      required
+                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
+                      placeholder="Enter phone number"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Shift *</label>
-                  <input
-                    type="text"
-                    value={formData.shift}
-                    onChange={(e) => setFormData({ ...formData, shift: e.target.value })}
-                    required
-                    placeholder="e.g., 09am to 05pm"
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">Format: 09am to 05pm</p>
-                </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Shift *</label>
+                    <input
+                      type="text"
+                      value={formData.shift}
+                      onChange={(e) => setFormData({ ...formData, shift: e.target.value })}
+                      required
+                      placeholder="e.g., 09am to 05pm"
+                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all hover:border-gray-400"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Format: 09am to 05pm</p>
+                  </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Specialization</label>
-                  <select
-                    value={formData.specialization}
-                    onChange={(e) => setFormData({ ...formData, specialization: e.target.value })}
-                    className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all bg-white hover:border-gray-400"
-                  >
-                    <option value="General">General</option>
-                    <option value="Plumbing">Plumbing</option>
-                    <option value="Electrical">Electrical</option>
-                    <option value="Carpentry">Carpentry</option>
-                    <option value="Cleaning">Cleaning</option>
-                  </select>
-                </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Specialization</label>
+                    <select
+                      value={formData.specialization}
+                      onChange={(e) => setFormData({ ...formData, specialization: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all bg-white hover:border-gray-400"
+                    >
+                      <option value="General">General</option>
+                      <option value="Plumbing">Plumbing</option>
+                      <option value="Electrical">Electrical</option>
+                      <option value="Carpentry">Carpentry</option>
+                      <option value="Cleaning">Cleaning</option>
+                    </select>
+                  </div>
 
-                <div className="flex gap-3 pt-4">
-                  <button
-                    type="button"
-                    onClick={resetForm}
-                    className="flex-1 py-2.5 bg-white text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition-colors border border-gray-300 shadow-sm"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={actionLoading}
-                    className="flex-1 py-2.5 bg-kle-red text-white rounded-lg font-medium hover:bg-red-700 transition-colors disabled:opacity-50 shadow-sm"
-                  >
-                    {actionLoading ? 'Saving...' : editingStaff ? 'Update Staff' : 'Add Staff'}
-                  </button>
-                </div>
-              </form>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Assigned Hostels *
+                    </label>
+                    <div className="space-y-2 bg-gray-50 p-3 rounded-lg border border-gray-200">
+                      {HOSTEL_NAMES.map((hostel) => (
+                        <label key={hostel} className="flex items-center space-x-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={formData.hostels.includes(hostel)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setFormData({
+                                  ...formData,
+                                  hostels: [...formData.hostels, hostel]
+                                });
+                              } else {
+                                setFormData({
+                                  ...formData,
+                                  hostels: formData.hostels.filter(h => h !== hostel)
+                                });
+                              }
+                            }}
+                            className="h-4 w-4 text-kle-red rounded border-gray-300 focus:ring-kle-red transition duration-150 ease-in-out"
+                          />
+                          <span className="text-sm text-gray-700">{hostel}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {formData.hostels.length === 0 && (
+                      <p className="text-xs text-red-500 mt-1">Please select at least one hostel</p>
+                    )}
+                  </div>
+
+                </form>
+              </div>
+
+              <div className="p-6 border-t border-gray-100 bg-gray-50 flex-shrink-0 flex gap-3 rounded-b-xl z-10">
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="flex-1 py-2.5 bg-white text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition-colors border border-gray-300 shadow-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  form="staffForm"
+                  disabled={actionLoading}
+                  className="flex-1 py-2.5 bg-kle-red text-white rounded-lg font-medium hover:bg-red-700 transition-colors disabled:opacity-50 shadow-sm"
+                >
+                  {actionLoading ? 'Saving...' : editingStaff ? 'Update Staff' : 'Add Staff'}
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -413,6 +456,20 @@ const StaffCard = ({ member, onEdit, onToggleAvailability, onDelete, actionLoadi
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
           {member.specialization}
+        </div>
+      )}
+      {member.hostels && member.hostels.length > 0 && (
+        <div className="flex items-start mt-2">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-2.5 text-gray-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+          </svg>
+          <div className="flex flex-wrap gap-1">
+            {member.hostels.map((hostel, idx) => (
+              <span key={idx} className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded border border-gray-200">
+                {hostel}
+              </span>
+            ))}
+          </div>
         </div>
       )}
       {member.notes && (
