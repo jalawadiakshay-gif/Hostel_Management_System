@@ -43,6 +43,10 @@ const userSchema = new mongoose.Schema(
         return this.role === 'student';
       },
     },
+    branch: {
+      type: String, // Added branch field
+      trim: true,
+    },
     hostelName: {
       type: String,
       enum: ['Sahyadri', 'Nrupatunga', 'Shambhavi', 'Shalamala', 'Saraswati'],

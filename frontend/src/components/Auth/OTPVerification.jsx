@@ -94,8 +94,7 @@ const OTPVerification = () => {
     setError('');
 
     try {
-      const name = sessionStorage.getItem('registrationName') || 'User';
-      await requestOTP({ email, name });
+      await requestOTP({ email });
       setTimer(60);
       setError('');
       alert('OTP resent successfully!');

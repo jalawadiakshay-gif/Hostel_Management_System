@@ -15,7 +15,7 @@ const Profile = () => {
     name: user?.name || '',
     phoneNumber: user?.phoneNumber || '',
     roomNumber: user?.roomNumber || '',
-    block: user?.block || '',
+    block: user?.block?.replace('-block', '') || '',
     hostelName: user?.hostelName || '',
   });
 
@@ -51,7 +51,7 @@ const Profile = () => {
       name: user?.name || '',
       phoneNumber: user?.phoneNumber || '',
       roomNumber: user?.roomNumber || '',
-      block: user?.block || '',
+      block: user?.block?.replace('-block', '') || '',
       hostelName: user?.hostelName || '',
     });
     setEditing(false);

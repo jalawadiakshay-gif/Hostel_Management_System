@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { requestOTP } from '../../services/api';
-import { BLOCKS, HOSTEL_NAMES } from '../../utils/constants';
+
 
 const StudentRegister = () => {
   const navigate = useNavigate();
@@ -9,11 +9,6 @@ const StudentRegister = () => {
   const [error, setError] = useState('');
   const [formData, setFormData] = useState({
     email: '',
-    name: '',
-    roomNumber: '',
-    block: '',
-    hostelName: '',
-    phoneNumber: '',
   });
 
   const handleChange = (e) => {
@@ -77,22 +72,6 @@ const StudentRegister = () => {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Name */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Full Name *
-              </label>
-              <input
-                type="text"
-                name="name"
-                value={formData.name}
-                onChange={handleChange}
-                required
-                className="w-full px-4 py-3 rounded-md border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
-                placeholder="Shivraj Jirli"
-              />
-            </div>
-
             {/* Email */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -109,79 +88,9 @@ const StudentRegister = () => {
                 placeholder="01fe23bcs100@kletech.ac.in"
               />
               <p className="text-xs text-gray-500 mt-1">Must be a valid @kletech.ac.in email</p>
-            </div>
-
-            {/* Hostel Name, Room & Block */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Hostel Name *
-                </label>
-                <select
-                  name="hostelName"
-                  value={formData.hostelName}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-3 rounded-md border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
-                >
-                  <option value="">Select Hostel</option>
-                  {HOSTEL_NAMES.map((hostel) => (
-                    <option key={hostel} value={hostel}>
-                      {hostel}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Block *
-                </label>
-                <select
-                  name="block"
-                  value={formData.block}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-3 rounded-md border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
-                >
-                  <option value="">Select Block</option>
-                  {BLOCKS.map((block) => (
-                    <option key={block} value={block}>
-                      Block {block}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Room Number *
-                </label>
-                <input
-                  type="text"
-                  name="roomNumber"
-                  value={formData.roomNumber}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-3 rounded-md border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
-                  placeholder="101"
-                />
-              </div>
-            </div>
-
-            {/* Phone */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Phone Number
-              </label>
-              <input
-                type="tel"
-                name="phoneNumber"
-                value={formData.phoneNumber}
-                onChange={handleChange}
-                className="w-full px-4 py-3 rounded-md border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
-                placeholder="9876543210"
-              />
+              <p className="text-xs text-gray-400 mt-2">
+                For registered hostel residents only.
+              </p>
             </div>
 
             {/* Submit Button */}
@@ -199,7 +108,7 @@ const StudentRegister = () => {
                   Sending OTP...
                 </span>
               ) : (
-                'Continue with Email Verification'
+                'Request OTP'
               )}
             </button>
           </form>

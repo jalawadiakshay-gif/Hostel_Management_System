@@ -18,7 +18,7 @@ const RaiseComplaint = () => {
     description: '',
     category: '',
     roomNumber: user?.roomNumber || '',
-    block: user?.block || '',
+    block: user?.block?.replace('-block', '') || '',
     priority: 'Medium',
     image: null,
   });
@@ -216,37 +216,36 @@ const RaiseComplaint = () => {
             <div className="grid md:grid-cols-2 gap-6">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Room Number *
+                  Room Number
                 </label>
                 <input
                   type="text"
                   name="roomNumber"
                   value={formData.roomNumber}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
-                  placeholder="101"
+                  readOnly
+                  className="w-full px-4 py-3 rounded-lg border border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed focus:ring-0"
                 />
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Block *
+                  Block
                 </label>
-                <select
-                  name="block"
-                  value={formData.block}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
-                >
-                  <option value="">Select Block</option>
-                  {BLOCKS.map((block) => (
-                    <option key={block} value={block}>
-                      Block {block}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    name="block"
+                    value={formData.block}
+                    disabled
+                    className="w-full px-4 py-3 rounded-lg border border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed appearance-none"
+                  >
+                    <option value="">Select Block</option>
+                    {BLOCKS.map((block) => (
+                      <option key={block} value={block}>
+                        Block {block}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 

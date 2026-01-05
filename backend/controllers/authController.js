@@ -2,18 +2,18 @@ import User from '../models/User.js';
 import { sendOTPEmail } from '../config/email.js';
 import { sendTokenResponse } from '../middleware/auth.js';
 
-// @desc    Register/Request OTP for new user
+// @desc    Request OTP for user (Strict: Must exist in DB)
 // @route   POST /api/auth/register
 // @access  Public
 export const requestOTP = async (req, res) => {
   try {
-    const { email, name, roomNumber, block, phoneNumber } = req.body;
+    const { email } = req.body;
 
     // Validate required fields
-    if (!email || !name) {
+    if (!email) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide email and name',
+        message: 'Please provide email',
       });
     }
 
@@ -28,57 +28,38 @@ export const requestOTP = async (req, res) => {
     // Determine role based on email
     const role = User.isAdminEmail(email) ? 'admin' : 'student';
 
-    // Check if user already exists
+    // Check if user exists (Strict Check)
+    // We select OTP fields to update them
     let user = await User.findOne({ email }).select('+otp +otpExpiry');
 
-    if (user && user.isVerified && user.isPasswordSet) {
-      return res.status(400).json({
+    if (!user) {
+      // STRICT: Do not allow new registrations if not seeded
+      return res.status(403).json({
         success: false,
-        message: 'User already registered. Please login.',
+        message: 'Your email is not found in the hostel list. Please contact the administrator.',
       });
     }
 
-    // For students, require room and block
-    if (role === 'student' && (!roomNumber || !block || !req.body.hostelName)) {
+    // If user exists, check if they are already fully set up (verified + password set)
+    // If they are just "seeded" (verified: false, password hidden/temp), we allow OTP.
+    if (user.isVerified && user.isPasswordSet) {
       return res.status(400).json({
         success: false,
-        message: 'Hostel Name, Room number and block are required for students',
+        message: 'User already verified and password set. Please login.',
       });
     }
 
     // Generate OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
-    if (user) {
-      // Update existing user
-      user.otp = otp;
-      user.otpExpiry = Date.now() + 10 * 60 * 1000; // 10 minutes
-      user.name = name;
-      if (role === 'student') {
-        user.roomNumber = roomNumber;
-        user.block = block;
-        user.hostelName = req.body.hostelName;
-        user.phoneNumber = phoneNumber;
-      }
-      await user.save();
-    } else {
-      // Create new user
-      user = await User.create({
-        email,
-        name,
-        role,
-        roomNumber: role === 'student' ? roomNumber : undefined,
-        block: role === 'student' ? block : undefined,
-        hostelName: role === 'student' ? req.body.hostelName : undefined,
-        phoneNumber,
-        password: 'temp123', // Temporary password, will be set later
-        otp,
-        otpExpiry: Date.now() + 10 * 60 * 1000,
-      });
-    }
+    // Update existing user with OTP
+    user.otp = otp;
+    user.otpExpiry = Date.now() + 10 * 60 * 1000; // 10 minutes
+    await user.save();
 
     // Send OTP email
-    const emailResult = await sendOTPEmail(email, otp, name);
+    // Use user.name from DB since we didn't get it from request (and it should be there from seed)
+    const emailResult = await sendOTPEmail(email, otp, user.name || 'Student');
 
     if (!emailResult.success) {
       return res.status(500).json({
