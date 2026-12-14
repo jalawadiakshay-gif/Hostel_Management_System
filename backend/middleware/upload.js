@@ -1,9 +1,15 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import os from 'node:os';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 // Create uploads directory if it doesn't exist
-const uploadsDir = 'uploads/';
+// Serverless platforms (Vercel) only allow writes under the temp directory.
+const uploadsDir = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'uploads')
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
@@ -14,19 +20,19 @@ const storage = multer.diskStorage({
     cb(null, uploadsDir);
   },
   filename: function (req, file, cb) {
-    // Generate unique filename: timestamp-randomstring-originalname
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    // Avoid collisions and do not preserve untrusted names from uploads.
+    const uniqueSuffix = `${Date.now()}-${randomBytes(8).toString('hex')}`;
     const ext = path.extname(file.originalname);
-    const nameWithoutExt = path.basename(file.originalname, ext);
-    cb(null, `${nameWithoutExt}-${uniqueSuffix}${ext}`);
+    cb(null, `${uniqueSuffix}${ext}`);
   },
 });
 
 // File filter - only allow images
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = /jpeg|jpg|png|gif|webp/;
-  const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-  const mimetype = allowedTypes.test(file.mimetype);
+  const allowedExtensions = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp']);
+  const allowedMimeTypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+  const extname = allowedExtensions.has(path.extname(file.originalname).toLowerCase());
+  const mimetype = allowedMimeTypes.has(file.mimetype.toLowerCase());
 
   if (extname && mimetype) {
     cb(null, true);

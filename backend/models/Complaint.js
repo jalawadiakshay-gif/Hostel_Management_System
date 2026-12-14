@@ -1,169 +1,133 @@
-import mongoose from 'mongoose';
+import { randomBytes } from 'node:crypto';
+import { getDb } from '../config/firebase.js';
+import { fromDoc, byNewest, compact, isValidId } from '../utils/firestore.js';
+import User from './User.js';
+import Staff from './Staff.js';
 
-const complaintSchema = new mongoose.Schema(
-  {
-    student: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-    },
-    title: {
-      type: String,
-      required: [true, 'Complaint title is required'],
-      trim: true,
-      maxlength: [200, 'Title cannot exceed 200 characters'],
-    },
-    complaintId: {
-      type: String,
-      unique: true,
-      // We will generate this manually before saving or use a default function
-    },
-    description: {
-      type: String,
-      required: [true, 'Complaint description is required'],
-      trim: true,
-      maxlength: [1000, 'Description cannot exceed 1000 characters'],
-    },
-    category: {
-      type: String,
-      required: [true, 'Category is required'],
-      enum: ['Plumbing', 'Electrical', 'Carpentry', 'Cleaning', 'Other'],
-      default: 'Other',
-    },
-    roomNumber: {
-      type: String,
-      required: [true, 'Room number is required'],
-      trim: true,
-    },
-    block: {
-      type: String,
-      required: [true, 'Block is required'],
-      trim: true,
-    },
-    hostelName: {
-      type: String,
-      required: [true, 'Hostel Name is required'],
-      enum: ['Sahyadri', 'Nrupatunga', 'Shambhavi', 'Shalamala', 'Saraswati'],
-    },
-    imageUrl: {
-      type: String,
-      default: null, // Optional photo attachment
-    },
-    imagePublicId: {
-      type: String,
-      default: null, // Cloudinary public ID for deletion
-    },
-    status: {
-      type: String,
-      enum: ['Pending', 'In Progress', 'Resolved'],
-      default: 'Pending',
-    },
-    assignedTo: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Staff',
-      default: null,
-    },
-    feedback: {
-      rating: {
-        type: Number,
-        min: 1,
-        max: 5,
-        default: null,
-      },
-      comment: {
-        type: String,
-        trim: true,
-        maxlength: [500, 'Feedback cannot exceed 500 characters'],
-        default: null,
-      },
-      submittedAt: {
-        type: Date,
-        default: null,
-      },
-    },
-    resolvedAt: {
-      type: Date,
-      default: null,
-    },
-    priority: {
-      type: String,
-      enum: ['Low', 'Medium', 'High'],
-      default: 'Medium',
-    },
-  },
-  {
-    timestamps: true, // Adds createdAt and updatedAt
-  }
-);
+// Firestore collection: complaints
+// Fields: complaintId (CMP-XXXXXXXX), studentId, title, description, category,
+// priority, roomNumber, block, hostelName, imageUrl, imageRef, imageProvider,
+// status, assignedToId, feedback { rating, comment, submittedAt }, resolvedAt,
+// history [{ status, note, by, at }], createdAt, updatedAt.
 
-// Index for faster queries
-complaintSchema.index({ student: 1, status: 1 });
-complaintSchema.index({ category: 1 });
-complaintSchema.index({ createdAt: -1 });
+const collection = () => getDb().collection('complaints');
 
-// Virtual for complaint age (how many days old)
-complaintSchema.virtual('ageInDays').get(function () {
-  const now = new Date();
-  const created = this.createdAt;
-  const diffTime = Math.abs(now - created);
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  return diffDays;
-});
+export const EMPTY_FEEDBACK = { rating: null, comment: null, submittedAt: null };
 
-// Method to mark complaint as resolved
-complaintSchema.methods.markAsResolved = function () {
-  this.status = 'Resolved';
-  this.resolvedAt = new Date();
-};
+const pick = (object, fields) => (object
+  ? Object.fromEntries(fields.filter((field) => field in object).map((field) => [field, object[field]]))
+  : null);
 
-// Static method to get complaints by status
-complaintSchema.statics.getByStatus = function (status) {
-  return this.find({ status }).populate('student', 'name email roomNumber block');
-};
+const STUDENT_FIELDS = ['_id', 'id', 'name', 'email', 'roomNumber', 'block', 'hostelName', 'phoneNumber'];
+const STAFF_FIELDS = ['_id', 'id', 'name', 'role', 'phone', 'shift'];
 
-// Static method to get stats
-complaintSchema.statics.getStats = async function () {
-  const stats = await this.aggregate([
-    {
-      $group: {
-        _id: '$status',
-        count: { $sum: 1 },
-      },
-    },
+// Attach `student` and `assignedTo` objects (the API shape the frontend uses).
+const populate = async (complaints) => {
+  const list = Array.isArray(complaints) ? complaints : [complaints];
+  const [students, staff] = await Promise.all([
+    User.getManyByIds(list.map((c) => c.studentId)),
+    Staff.getManyByIds(list.map((c) => c.assignedToId).filter(Boolean)),
   ]);
 
-  const result = {
-    total: 0,
-    pending: 0,
-    inProgress: 0,
-    resolved: 0,
-  };
+  const populated = list.map((complaint) => ({
+    ...complaint,
+    student: pick(students.get(complaint.studentId), STUDENT_FIELDS),
+    assignedTo: complaint.assignedToId ? pick(staff.get(complaint.assignedToId), STAFF_FIELDS) : null,
+  }));
 
-  stats.forEach((stat) => {
-    result.total += stat.count;
-    if (stat._id === 'Pending') result.pending = stat.count;
-    if (stat._id === 'In Progress') result.inProgress = stat.count;
-    if (stat._id === 'Resolved') result.resolved = stat.count;
+  return Array.isArray(complaints) ? populated : populated[0];
+};
+
+const generateComplaintId = () => `CMP-${randomBytes(4).toString('hex').toUpperCase()}`;
+
+const create = async (data) => {
+  const now = new Date();
+  const record = compact({
+    ...data,
+    complaintId: generateComplaintId(),
+    status: 'Pending',
+    assignedToId: null,
+    feedback: EMPTY_FEEDBACK,
+    resolvedAt: null,
+    history: [{ status: 'Pending', note: 'Complaint submitted', by: data.studentName || 'Student', at: now }],
+    createdAt: now,
+    updatedAt: now,
   });
+  delete record.studentName;
+  const ref = await collection().add(record);
+  return { _id: ref.id, id: ref.id, ...record };
+};
 
+const findById = async (id) => {
+  if (!isValidId(id)) return null;
+  return fromDoc(await collection().doc(id).get());
+};
+
+// List complaints, newest first. Only one equality filter is sent to Firestore
+// so no composite indexes are required; the rest is filtered in memory.
+const list = async ({ studentId, status, category, hostel, priority, search, limit } = {}) => {
+  let query = collection();
+  if (studentId) query = query.where('studentId', '==', studentId);
+  else if (status) query = query.where('status', '==', status);
+
+  const snapshot = await query.get();
+  const needle = String(search || '').trim().toLowerCase();
+
+  let complaints = snapshot.docs
+    .map(fromDoc)
+    .filter((c) => (status ? c.status === status : true))
+    .filter((c) => (category ? c.category === category : true))
+    .filter((c) => (hostel ? c.hostelName === hostel : true))
+    .filter((c) => (priority ? c.priority === priority : true))
+    .filter((c) => (needle
+      ? [c.complaintId, c.title, c.description].some((value) => String(value || '').toLowerCase().includes(needle))
+      : true))
+    .sort(byNewest());
+
+  if (Number.isInteger(limit) && limit > 0) complaints = complaints.slice(0, limit);
+  return complaints;
+};
+
+const update = async (id, patch) => {
+  await collection().doc(id).update(compact({ ...patch, updatedAt: new Date() }));
+  return findById(id);
+};
+
+const remove = (id) => collection().doc(id).delete();
+
+const statusCounts = (complaints) => {
+  const result = { total: complaints.length, pending: 0, inProgress: 0, resolved: 0 };
+  complaints.forEach((complaint) => {
+    if (complaint.status === 'Pending') result.pending += 1;
+    if (complaint.status === 'In Progress') result.inProgress += 1;
+    if (complaint.status === 'Resolved') result.resolved += 1;
+  });
   return result;
 };
 
-// Static method to get category-wise stats
-complaintSchema.statics.getCategoryStats = async function () {
-  return await this.aggregate([
-    {
-      $group: {
-        _id: '$category',
-        count: { $sum: 1 },
-      },
-    },
-    {
-      $sort: { count: -1 },
-    },
-  ]);
+// Same shape as the former MongoDB aggregation: [{ _id: category, count }].
+const categoryCounts = (complaints) => {
+  const counts = {};
+  complaints.forEach((complaint) => {
+    counts[complaint.category] = (counts[complaint.category] || 0) + 1;
+  });
+  return Object.entries(counts)
+    .map(([name, count]) => ({ _id: name, count }))
+    .sort((a, b) => b.count - a.count);
 };
 
-const Complaint = mongoose.model('Complaint', complaintSchema);
+const hasFeedback = (complaint) => Number.isInteger(complaint.feedback?.rating);
+
+const Complaint = {
+  create,
+  findById,
+  list,
+  update,
+  remove,
+  populate,
+  statusCounts,
+  categoryCounts,
+  hasFeedback,
+};
 
 export default Complaint;

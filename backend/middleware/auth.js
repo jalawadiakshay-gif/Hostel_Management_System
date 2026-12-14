@@ -23,27 +23,34 @@ export const protect = async (req, res, next) => {
       });
     }
 
+    let decoded;
     try {
-      // Verify token
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-      // Get user from token (exclude password)
-      req.user = await User.findById(decoded.id).select('-password -otp -otpExpiry');
-
-      if (!req.user) {
-        return res.status(401).json({
-          success: false,
-          message: 'User not found. Please login again.',
-        });
-      }
-
-      next();
-    } catch (error) {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch {
       return res.status(401).json({
         success: false,
         message: 'Invalid or expired token. Please login again.',
       });
     }
+
+    if (decoded.purpose) {
+      return res.status(401).json({
+        success: false,
+        message: 'Password setup tokens cannot access protected routes.',
+      });
+    }
+
+    // Load the user from Firestore (secrets removed)
+    req.user = User.toPublic(await User.findById(decoded.id));
+
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: 'User not found. Please login again.',
+      });
+    }
+
+    return next();
   } catch (error) {
     console.error('Auth middleware error:', error);
     return res.status(500).json({
@@ -95,7 +102,7 @@ export const generateToken = (userId) => {
 // Send token response (cookie + JSON)
 export const sendTokenResponse = (user, statusCode, res, message = 'Success') => {
   // Create token
-  const token = generateToken(user._id);
+  const token = generateToken(user.id);
 
   // Cookie options
   const options = {
@@ -105,15 +112,10 @@ export const sendTokenResponse = (user, statusCode, res, message = 'Success') =>
     sameSite: 'strict',
   };
 
-  // Remove sensitive data
-  user.password = undefined;
-  user.otp = undefined;
-  user.otpExpiry = undefined;
-
   res.status(statusCode).cookie('token', token, options).json({
     success: true,
     message,
     token,
-    user,
+    user: User.toPublic(user),
   });
 };

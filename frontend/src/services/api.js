@@ -2,18 +2,24 @@ import axios from 'axios';
 
 // Create axios instance with base configuration
 const api = axios.create({
-  baseURL: 'http://localhost:5000/api',
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   withCredentials: true, // Send cookies with requests
 });
+
+const publicAuthEndpoints = new Set([
+  '/auth/register',
+  '/auth/verify-otp',
+  '/auth/set-password',
+  '/auth/login',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+]);
 
 // Add request interceptor to include token
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
-    if (token) {
+    if (token && !publicAuthEndpoints.has(config.url)) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -27,11 +33,11 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // Unauthorized - clear token and redirect to login
+    if (error.response?.status === 401 && error.config?.headers?.Authorization) {
+      // Expired credentials on a protected request should log the app out.
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/';
+      window.dispatchEvent(new Event('auth:expired'));
     }
     return Promise.reject(error);
   }
@@ -60,16 +66,19 @@ export const getCurrentUser = () => api.get('/auth/me');
 // Update profile
 export const updateProfile = (data) => api.put('/auth/profile', data);
 
+// Change password (logged in)
+export const changePassword = (data) => api.put('/auth/change-password', data);
+
+// Forgot password: email a reset code
+export const forgotPassword = (data) => api.post('/auth/forgot-password', data);
+
+// Reset password with the emailed code
+export const resetPassword = (data) => api.post('/auth/reset-password', data);
+
 // ==================== COMPLAINT ENDPOINTS ====================
 
 // Create complaint with image
-export const createComplaint = (formData) => {
-  return api.post('/complaints', formData, {
-    headers: {
-      'Content-Type': 'multipart/form-data',
-    },
-  });
-};
+export const createComplaint = (formData) => api.post('/complaints', formData);
 
 // Get all complaints
 export const getComplaints = (params) => api.get('/complaints', { params });
@@ -83,9 +92,12 @@ export const getComplaintStats = () => api.get('/complaints/stats');
 // Submit feedback for resolved complaint
 export const submitFeedback = (id, data) => api.put(`/complaints/${id}/feedback`, data);
 
+// Student: withdraw a pending complaint
+export const withdrawComplaint = (id) => api.delete(`/complaints/${id}/withdraw`);
+
 // Admin: Update complaint status
-export const updateComplaintStatus = (id, status) =>
-  api.put(`/complaints/${id}/status`, { status });
+export const updateComplaintStatus = (id, status, note = '') =>
+  api.put(`/complaints/${id}/status`, { status, note });
 
 // Admin: Assign complaint to staff
 export const assignComplaint = (id, staffId) =>
@@ -132,8 +144,12 @@ export const initializeCategories = () => api.post('/admin/categories/initialize
 // Get all feedback
 export const getAllFeedback = () => api.get('/admin/feedback');
 
-// Get all students
+// Students (hostel list)
 export const getAllStudents = () => api.get('/admin/students');
+export const addStudent = (data) => api.post('/admin/students', data);
+export const bulkAddStudents = (students) => api.post('/admin/students/bulk', { students });
+export const updateStudent = (id, data) => api.put(`/admin/students/${id}`, data);
+export const deleteStudent = (id) => api.delete(`/admin/students/${id}`);
 
 // Get analytics
 export const getAnalytics = () => api.get('/admin/analytics');

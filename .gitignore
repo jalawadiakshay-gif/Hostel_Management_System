@@ -1,8 +1,5 @@
 # Dependencies
 node_modules/
-package-lock.json
-yarn.lock
-pnpm-lock.yaml
 
 # Environment Variables
 .env
@@ -46,9 +43,13 @@ coverage/
 uploads/
 public/uploads/
 
-# MongoDB data (if running local MongoDB)
-data/
-*.db
+# Firebase: service account keys and emulator/debug output
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
 
 # OS files
 Thumbs.db
@@ -66,5 +67,10 @@ Thumbs.db
 .gitattributes
 
 # Custom Exclusions
-backend/scripts/
 **/*.xls
+
+# Vercel CLI project link
+.vercel/
+
+.vercel
+.env*

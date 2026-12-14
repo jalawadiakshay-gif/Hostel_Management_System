@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { requestOTP } from '../../services/api';
+import { getApiErrorMessage } from '../../utils/apiError';
+import logo from '../../assets/kle_logo.png';
 
 const AdminRegister = () => {
   const navigate = useNavigate();
@@ -8,7 +10,6 @@ const AdminRegister = () => {
   const [error, setError] = useState('');
   const [formData, setFormData] = useState({
     email: '',
-    name: '',
   });
 
   const handleChange = (e) => {
@@ -19,12 +20,6 @@ const AdminRegister = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Validate admin email
-    if (!formData.email.includes('admin@') && !formData.email.startsWith('admin')) {
-      setError('Please use an admin email address');
-      return;
-    }
-
     setLoading(true);
     setError('');
 
@@ -33,8 +28,6 @@ const AdminRegister = () => {
 
       if (response.data.success) {
         sessionStorage.setItem('registrationEmail', formData.email);
-        sessionStorage.setItem('registrationName', formData.name);
-
         navigate('/verify-otp', {
           state: {
             email: formData.email,
@@ -43,7 +36,7 @@ const AdminRegister = () => {
         });
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed. Please try again.');
+      setError(getApiErrorMessage(err, 'Registration failed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -62,11 +55,10 @@ const AdminRegister = () => {
         {/* Logo */}
         <div className="text-center mb-8">
           <Link to="/" className="inline-block mb-4">
-            <img src="https://upload.wikimedia.org/wikipedia/en/thumb/5/52/KLE_Technological_University_logo.svg/1200px-KLE_Technological_University_logo.svg.png"
-              alt="KLE Logo" style={{ height: "60px", width: "auto" }} onError={(e) => { e.target.style.display = 'none'; }} />
+            <img src={logo} alt="KLE Logo" style={{ height: '60px', width: 'auto' }} />
           </Link>
-          <h2 className="text-3xl font-extrabold text-gray-900">Admin Registration</h2>
-          <p className="text-gray-500 mt-2">Register with admin email</p>
+          <h2 className="text-3xl font-extrabold text-gray-900">Verify Admin Email</h2>
+          <p className="text-gray-500 mt-2">Use the preapproved administrator email address</p>
         </div>
 
         <div className="bg-white rounded-lg shadow-md p-8 border border-gray-100">
@@ -77,21 +69,6 @@ const AdminRegister = () => {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Full Name *
-              </label>
-              <input
-                type="text"
-                name="name"
-                value={formData.name}
-                onChange={handleChange}
-                required
-                className="w-full px-4 py-3 rounded-md border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red transition-all"
-                placeholder="Admin Name"
-              />
-            </div>
-
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Admin Email *

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { requestOTP } from '../../services/api';
+import { getApiErrorMessage } from '../../utils/apiError';
+import logo from '../../assets/kle_logo.png';
 
 
 const StudentRegister = () => {
@@ -27,8 +29,6 @@ const StudentRegister = () => {
       if (response.data.success) {
         // Store email for OTP verification
         sessionStorage.setItem('registrationEmail', formData.email);
-        sessionStorage.setItem('registrationName', formData.name);
-
         navigate('/verify-otp', {
           state: {
             email: formData.email,
@@ -37,7 +37,7 @@ const StudentRegister = () => {
         });
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed. Please try again.');
+      setError(getApiErrorMessage(err, 'Registration failed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -56,8 +56,7 @@ const StudentRegister = () => {
         {/* Logo */}
         <div className="text-center mb-8">
           <Link to="/" className="inline-block mb-4">
-            <img src="https://upload.wikimedia.org/wikipedia/en/thumb/5/52/KLE_Technological_University_logo.svg/1200px-KLE_Technological_University_logo.svg.png"
-              alt="KLE Logo" style={{ height: "60px", width: "auto" }} onError={(e) => { e.target.style.display = 'none'; }} />
+            <img src={logo} alt="KLE Logo" style={{ height: '60px', width: 'auto' }} />
           </Link>
           <h2 className="text-3xl font-extrabold text-gray-900">Create Account</h2>
           <p className="text-gray-500 mt-2">Register with your college email</p>

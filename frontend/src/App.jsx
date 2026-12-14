@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 
 // Auth Components
@@ -8,12 +8,14 @@ import StudentRegister from './components/Auth/StudentRegister';
 import Login from './components/Auth/Login';
 import OTPVerification from './components/Auth/OTPVerification';
 import SetPassword from './components/Auth/SetPassword';
+import ForgotPassword from './components/Auth/ForgotPassword';
 
 
 // Student Components
 import StudentDashboard from './components/Student/StudentDashboard';
 import RaiseComplaint from './components/Student/RaiseComplaint';
 import ComplaintsList from './components/Student/ComplaintsList';
+import ComplaintDetails from './components/Student/ComplaintDetails';
 import StaffPage from './components/Student/StaffPage';
 import Comments from './components/Student/Comments';
 import Profile from './components/Student/Profile';
@@ -24,6 +26,7 @@ import AdminComplaints from './components/Admin/AdminComplaints';
 import ManageStaff from './components/Admin/ManageStaff';
 import Categories from './components/Admin/Categories';
 import ViewFeedback from './components/Admin/ViewFeedback';
+import ManageStudents from './components/Admin/ManageStudents';
 
 // Shared Components
 import ProtectedRoute from './components/Shared/ProtectedRoute';
@@ -39,6 +42,7 @@ function App() {
         <Route path="/admin/login" element={<Login />} />
         <Route path="/verify-otp" element={<OTPVerification />} />
         <Route path="/set-password" element={<SetPassword />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/admin/register" element={<AdminRegister />} />
 
         {/* Student Routes */}
@@ -70,7 +74,7 @@ function App() {
           path="/student/complaints/:id"
           element={
             <ProtectedRoute allowedRoles={['student']}>
-              <ComplaintsList />
+              <ComplaintDetails />
             </ProtectedRoute>
           }
         />
@@ -121,6 +125,14 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={['admin']}>
               <ManageStaff />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/students"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <ManageStudents />
             </ProtectedRoute>
           }
         />

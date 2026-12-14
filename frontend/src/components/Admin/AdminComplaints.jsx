@@ -1,7 +1,42 @@
 import { useState, useEffect } from 'react';
 import { getComplaints, updateComplaintStatus, assignComplaint, deleteComplaint, getAllStaff } from '../../services/api';
 import Navbar from '../Shared/Navbar';
-import { STATUS_COLORS, CATEGORIES, HOSTEL_NAMES } from '../../utils/constants';
+import { CATEGORIES, HOSTEL_NAMES, PRIORITIES } from '../../utils/constants';
+import { getApiErrorMessage } from '../../utils/apiError';
+
+const PRIORITY_STYLES = {
+  High: 'bg-red-50 text-red-700 border-red-200',
+  Medium: 'bg-amber-50 text-amber-700 border-amber-200',
+  Low: 'bg-gray-50 text-gray-600 border-gray-200',
+};
+
+const csvCell = (value) => {
+  const text = value === null || value === undefined ? '' : String(value);
+  // Quote every cell; neutralise spreadsheet formulas.
+  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+
+const exportComplaintsCsv = (complaints) => {
+  const header = ['Complaint ID', 'Title', 'Category', 'Priority', 'Status', 'Hostel', 'Block', 'Room',
+    'Student', 'Student Email', 'Assigned To', 'Created', 'Resolved', 'Rating', 'Feedback'];
+  const rows = complaints.map((c) => [
+    c.complaintId, c.title, c.category, c.priority, c.status, c.hostelName, c.block, c.roomNumber,
+    c.student?.name, c.student?.email, c.assignedTo?.name,
+    c.createdAt ? new Date(c.createdAt).toLocaleString() : '',
+    c.resolvedAt ? new Date(c.resolvedAt).toLocaleString() : '',
+    c.feedback?.rating ?? '', c.feedback?.comment ?? '',
+  ]);
+  const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `complaints-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+};
+
+const normalizeHostel = (name) => String(name || '').trim().replace(/\s+hostel$/i, '').toLowerCase();
 
 const AdminComplaints = () => {
   const [complaints, setComplaints] = useState([]);
@@ -10,18 +45,16 @@ const AdminComplaints = () => {
   const [filter, setFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [hostelFilter, setHostelFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const eligibleStaff = staff.filter((member) => (
+    member.isAvailable
+    && member.hostels?.some((hostel) => normalizeHostel(hostel) === normalizeHostel(selectedComplaint?.hostelName))
+  ));
 
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      fetchData();
-    }, 500); // Debounce search
-
-    return () => clearTimeout(timeoutId);
-  }, [filter, categoryFilter, hostelFilter, search]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -30,6 +63,7 @@ const AdminComplaints = () => {
       if (filter !== 'all') params.status = filter;
       if (categoryFilter !== 'all') params.category = categoryFilter;
       if (hostelFilter !== 'all') params.hostel = hostelFilter;
+      if (priorityFilter !== 'all') params.priority = priorityFilter;
       if (search) params.search = search;
 
       const [complaintsRes, staffRes] = await Promise.all([
@@ -46,16 +80,25 @@ const AdminComplaints = () => {
     }
   };
 
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      fetchData();
+    }, 500); // Debounce search
+
+    return () => clearTimeout(timeoutId);
+  }, [filter, categoryFilter, hostelFilter, priorityFilter, search]);
+
   const handleStatusChange = async (complaintId, newStatus) => {
-    if (!window.confirm(`Are you sure you want to change the status to ${newStatus}?`)) return;
+    // Cancel aborts; an empty note is fine. The note is emailed to the student.
+    const note = window.prompt(`Change status to "${newStatus}".\nOptional note for the student (sent by email):`, '');
+    if (note === null) return;
     setActionLoading(true);
     try {
-      await updateComplaintStatus(complaintId, newStatus);
+      await updateComplaintStatus(complaintId, newStatus, note.trim());
       await fetchData();
-      // Toast notification would be better here
     } catch (error) {
       console.error('Error updating status:', error);
-      alert('Failed to update status');
+      alert(getApiErrorMessage(error, 'Failed to update status'));
     } finally {
       setActionLoading(false);
     }
@@ -71,7 +114,7 @@ const AdminComplaints = () => {
       setSelectedComplaint(null);
     } catch (error) {
       console.error('Error assigning complaint:', error);
-      alert('Failed to assign complaint');
+      alert(getApiErrorMessage(error, 'Failed to assign complaint'));
     } finally {
       setActionLoading(false);
     }
@@ -86,7 +129,7 @@ const AdminComplaints = () => {
       await fetchData();
     } catch (error) {
       console.error('Error deleting complaint:', error);
-      alert('Failed to delete complaint');
+      alert(getApiErrorMessage(error, 'Failed to delete complaint'));
     } finally {
       setActionLoading(false);
     }
@@ -103,9 +146,18 @@ const AdminComplaints = () => {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900">Manage Complaints</h1>
-          <p className="text-gray-600 mt-2">View, assign, and resolve student complaints</p>
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Manage Complaints</h1>
+            <p className="text-gray-600 mt-2">View, assign, and resolve student complaints</p>
+          </div>
+          <button
+            onClick={() => exportComplaintsCsv(complaints)}
+            disabled={loading || complaints.length === 0}
+            className="px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-md text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+          >
+            Export CSV ({complaints.length})
+          </button>
         </div>
 
         {/* Search Bar */}
@@ -167,7 +219,27 @@ const AdminComplaints = () => {
               </select>
             </div>
 
-            <div className="md:col-span-2">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Filter by Priority
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {['all', ...PRIORITIES.map((p) => p.value)].map((priority) => (
+                  <button
+                    key={priority}
+                    onClick={() => setPriorityFilter(priority)}
+                    className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${priorityFilter === priority
+                      ? 'bg-gray-800 text-white'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }`}
+                  >
+                    {priority === 'all' ? 'All' : priority}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Filter by Hostel
               </label>
@@ -232,6 +304,11 @@ const AdminComplaints = () => {
                         }`}>
                         {complaint.status}
                       </span>
+                      {complaint.priority && (
+                        <span className={`px-2.5 py-0.5 rounded text-xs font-medium border ${PRIORITY_STYLES[complaint.priority] || PRIORITY_STYLES.Low}`}>
+                          {complaint.priority} priority
+                        </span>
+                      )}
                     </div>
                     <p className="text-gray-600 mb-3 text-sm">{complaint.description}</p>
 
@@ -260,7 +337,7 @@ const AdminComplaints = () => {
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                         </svg>
-                        Room {complaint.roomNumber}, Block {complaint.block}
+                        {complaint.hostelName}, Block {complaint.block}, Room {complaint.roomNumber}
                       </span>
                       <span className="flex items-center">
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -358,7 +435,7 @@ const AdminComplaints = () => {
               </div>
 
               <div className="space-y-2 max-h-96 overflow-y-auto mb-6 pr-2">
-                {staff.filter(s => s.isAvailable).map((member) => (
+                {eligibleStaff.map((member) => (
                   <button
                     key={member._id}
                     onClick={() => handleAssignStaff(selectedComplaint._id, member._id)}
@@ -373,8 +450,8 @@ const AdminComplaints = () => {
                   </button>
                 ))}
 
-                {staff.filter(s => s.isAvailable).length === 0 && (
-                  <p className="text-center text-gray-500 py-4 italic">No available staff members</p>
+                {eligibleStaff.length === 0 && (
+                  <p className="text-center text-gray-500 py-4 italic">No available staff members are assigned to this hostel</p>
                 )}
               </div>
 

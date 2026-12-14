@@ -7,9 +7,6 @@ const Categories = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
 
-  useEffect(() => {
-    fetchCategories();
-  }, []);
 
   const fetchCategories = async () => {
     try {
@@ -21,6 +18,10 @@ const Categories = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
 
   const handleInitialize = async () => {
     if (!confirm('This will initialize default categories. Continue?')) return;

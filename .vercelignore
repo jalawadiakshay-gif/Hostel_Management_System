@@ -1,0 +1,16 @@
+# Never upload secrets: set them as Vercel Environment Variables instead.
+.env
+**/.env
+**/serviceAccountKey.json
+**/*-firebase-adminsdk-*.json
+
+node_modules
+**/node_modules
+frontend/dist
+backend/uploads
+backend/tests
+report
+.claude
+.env.local
+.env*.local
+.vercel

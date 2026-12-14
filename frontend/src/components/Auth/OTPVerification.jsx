@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { verifyOTP, requestOTP } from '../../services/api';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const OTPVerification = () => {
   const navigate = useNavigate();
@@ -28,7 +29,7 @@ const OTPVerification = () => {
   }, [email, navigate]);
 
   const handleChange = (index, value) => {
-    if (isNaN(value)) return;
+    if (!/^\d?$/.test(value)) return;
 
     const newOtp = [...otp];
     newOtp[index] = value;
@@ -49,16 +50,10 @@ const OTPVerification = () => {
 
   const handlePaste = (e) => {
     e.preventDefault();
-    const pastedData = e.clipboardData.getData('text').slice(0, 6).split('');
-    const newOtp = [...otp];
-
-    pastedData.forEach((char, index) => {
-      if (!isNaN(char) && index < 6) {
-        newOtp[index] = char;
-      }
-    });
-
+    const pastedData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6).split('');
+    const newOtp = Array.from({ length: 6 }, (_, index) => pastedData[index] || '');
     setOtp(newOtp);
+    inputRefs.current[Math.min(pastedData.length, 5)]?.focus();
   };
 
   const handleSubmit = async (e) => {
@@ -78,10 +73,11 @@ const OTPVerification = () => {
 
       if (response.data.success) {
         sessionStorage.setItem('verifiedEmail', email);
-        navigate('/set-password', { state: { email } });
+        sessionStorage.setItem('passwordSetupToken', response.data.setupToken);
+        navigate('/set-password', { state: { email, setupToken: response.data.setupToken } });
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid OTP. Please try again.');
+      setError(getApiErrorMessage(err, 'Invalid OTP. Please try again.'));
       setOtp(['', '', '', '', '', '']);
       inputRefs.current[0]?.focus();
     } finally {
@@ -99,7 +95,7 @@ const OTPVerification = () => {
       setError('');
       alert('OTP resent successfully!');
     } catch (err) {
-      setError('Failed to resend OTP. Please try again.');
+      setError(getApiErrorMessage(err, 'Failed to resend OTP. Please try again.'));
     } finally {
       setResendLoading(false);
     }
@@ -181,8 +177,9 @@ const OTPVerification = () => {
               </p>
             ) : (
               <button
+                type="button"
                 onClick={handleResend}
-                disabled={resendLoading}
+                disabled={resendLoading || timer > 0}
                 className="text-sm text-kle-red hover:text-red-700 font-semibold disabled:opacity-50 transition-colors"
               >
                 {resendLoading ? 'Sending...' : 'Resend OTP'}
@@ -195,7 +192,12 @@ const OTPVerification = () => {
         <div className="mt-8 text-center">
           <p className="text-sm text-gray-500">
             Didn't receive the code? Check your spam folder or{' '}
-            <button onClick={handleResend} className="text-kle-red hover:text-red-700 font-medium hover:underline">
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={timer > 0 || resendLoading}
+              className="text-kle-red hover:text-red-700 font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+            >
               request a new one
             </button>
           </p>

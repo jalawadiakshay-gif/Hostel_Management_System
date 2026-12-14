@@ -9,9 +9,6 @@ const Comments = () => {
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [feedback, setFeedback] = useState({ rating: 0, comment: '' });
 
-  useEffect(() => {
-    fetchResolvedComplaints();
-  }, []);
 
   const fetchResolvedComplaints = async () => {
     try {
@@ -23,6 +20,10 @@ const Comments = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchResolvedComplaints();
+  }, []);
 
   const handleSubmitFeedback = async () => {
     if (!selectedComplaint || feedback.rating === 0) {

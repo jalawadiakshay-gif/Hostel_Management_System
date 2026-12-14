@@ -1,109 +1,72 @@
-import mongoose from 'mongoose';
+import { getDb } from '../config/firebase.js';
+import { fromDoc, compact, isValidId } from '../utils/firestore.js';
 
-const staffSchema = new mongoose.Schema(
-  {
-    name: {
-      type: String,
-      required: [true, 'Staff name is required'],
-      trim: true,
-    },
-    role: {
-      type: String,
-      required: [true, 'Staff role is required'],
-      enum: ['Manager', 'Attendee'],
-      default: 'Attendee',
-    },
-    phone: {
-      type: String,
-      required: [true, 'Phone number is required'],
-      trim: true,
-      match: [/^[+]?[\d\s-()]+$/, 'Please enter a valid phone number'],
-    },
-    shift: {
-      type: String,
-      required: [true, 'Shift timing is required'],
-      trim: true,
-      // Example: "09:00 AM - 05:00 PM"
-    },
-    startTime: {
-      type: String, // Format: "HH:mm" (24-hour)
-      required: [true, 'Start time is required'],
-    },
-    endTime: {
-      type: String, // Format: "HH:mm" (24-hour)
-      required: [true, 'End time is required'],
-    },
-    hostels: {
-      type: [String],
-      required: [true, 'At least one hostel must be assigned'],
-      default: ['Nrupatunga Hostel'],
-      // enum: ['Sahyadri', 'Nrupatunga', 'Shambhavi', 'Shalamala', 'Saraswati'], // validation handled in controller
-    },
-    isAvailable: {
-      type: Boolean,
-      default: true, // false means on holiday/week off
-    },
-    specialization: {
-      type: String,
-      enum: ['General', 'Plumbing', 'Electrical', 'Carpentry', 'Cleaning'],
-      default: 'General',
-    },
-    assignedComplaints: {
-      type: Number,
-      default: 0, // Track workload
-    },
-    notes: {
-      type: String,
-      trim: true,
-      default: '', // Example: "Week off", "On leave till 15th Dec"
-    },
-  },
-  {
-    timestamps: true,
-  }
+// Firestore collection: staff
+// Fields: name, role ('Manager' | 'Attendee'), phone, shift, startTime, endTime,
+// hostels[], isAvailable, specialization, notes, createdAt, updatedAt.
+
+const collection = () => getDb().collection('staff');
+
+// Managers first, then attendees, each alphabetically (same order as before).
+const byRoleThenName = (a, b) => (
+  String(a.role).localeCompare(String(b.role)) || String(a.name).localeCompare(String(b.name))
 );
 
-// Index for faster queries
-staffSchema.index({ isAvailable: 1, role: 1 });
-
-// Virtual for staff status display
-staffSchema.virtual('statusDisplay').get(function () {
-  if (!this.isAvailable) {
-    return this.notes || 'Not Available';
-  }
-  return `Available (${this.shift})`;
-});
-
-// Method to toggle availability
-staffSchema.methods.toggleAvailability = function (reason = '') {
-  this.isAvailable = !this.isAvailable;
-  if (!this.isAvailable) {
-    this.notes = reason;
-  } else {
-    this.notes = '';
-  }
+const list = async ({ role, isAvailable } = {}) => {
+  const snapshot = await collection().get();
+  return snapshot.docs
+    .map(fromDoc)
+    .filter((member) => (role ? member.role === role : true))
+    .filter((member) => (isAvailable === undefined ? true : member.isAvailable === isAvailable))
+    .sort(byRoleThenName);
 };
 
-// Static method to get available staff
-staffSchema.statics.getAvailable = function () {
-  return this.find({ isAvailable: true }).sort({ role: 1, name: 1 });
+const findById = async (id) => {
+  if (!isValidId(id)) return null;
+  return fromDoc(await collection().doc(id).get());
 };
 
-// Static method to get staff by role
-staffSchema.statics.getByRole = function (role) {
-  return this.find({ role }).sort({ name: 1 });
+const create = async (data) => {
+  const now = new Date();
+  const record = compact({ ...data, createdAt: now, updatedAt: now });
+  const ref = await collection().add(record);
+  return { _id: ref.id, id: ref.id, ...record };
 };
 
-// Static method to get managers
-staffSchema.statics.getManagers = function () {
-  return this.find({ role: 'Manager', isAvailable: true }).sort({ name: 1 });
+const createMany = async (items) => {
+  const batch = getDb().batch();
+  const now = new Date();
+  const created = items.map((item) => {
+    const ref = collection().doc();
+    const record = compact({ ...item, createdAt: now, updatedAt: now });
+    batch.set(ref, record);
+    return { _id: ref.id, id: ref.id, ...record };
+  });
+  await batch.commit();
+  return created;
 };
 
-// Static method to get attendees
-staffSchema.statics.getAttendees = function () {
-  return this.find({ role: 'Attendee', isAvailable: true }).sort({ name: 1 });
+const update = async (id, patch) => {
+  await collection().doc(id).update(compact({ ...patch, updatedAt: new Date() }));
+  return findById(id);
 };
 
-const Staff = mongoose.model('Staff', staffSchema);
+const remove = (id) => collection().doc(id).delete();
+
+const count = async (filter = {}) => {
+  let query = collection();
+  if (filter.isAvailable !== undefined) query = query.where('isAvailable', '==', filter.isAvailable);
+  const snapshot = await query.count().get();
+  return snapshot.data().count;
+};
+
+const getManyByIds = async (ids) => {
+  const unique = [...new Set(ids.filter(isValidId))];
+  if (unique.length === 0) return new Map();
+  const snapshots = await getDb().getAll(...unique.map((id) => collection().doc(id)));
+  return new Map(snapshots.filter((s) => s.exists).map((s) => [s.id, fromDoc(s)]));
+};
+
+const Staff = { list, findById, create, createMany, update, remove, count, getManyByIds };
 
 export default Staff;

@@ -1,4 +1,38 @@
 import Staff from '../models/Staff.js';
+import { staffServesHostel } from '../utils/hostel.js';
+import { sendError, fail } from '../utils/http.js';
+import { HOSTELS, PHONE_REGEX, SPECIALIZATIONS, STAFF_ROLES } from '../utils/constants.js';
+
+const isValidName = (name) => typeof name === 'string' && name.trim().length >= 3 && !/^(.)\1+$/.test(name.trim());
+const isValidPhone = (phone) => typeof phone === 'string' && PHONE_REGEX.test(phone.replace(/\D/g, ''));
+const isValidTime = (time) => typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+const isValidHostelList = (hostels) => Array.isArray(hostels)
+  && hostels.length > 0
+  && hostels.every((hostel) => HOSTELS.some((name) => staffServesHostel({ hostels: [hostel] }, name)));
+
+// Validate the fields that are present; `required` lists the ones that must be.
+const validateStaff = (data, required = []) => {
+  const missing = required.filter((field) => data[field] === undefined || data[field] === '');
+  if (missing.length) return `Please provide all required fields (${missing.join(', ')})`;
+  if (data.name !== undefined && !isValidName(data.name)) return 'Name must be at least 3 characters long and valid';
+  if (data.phone !== undefined && !isValidPhone(data.phone)) return 'Please enter a valid 10-digit phone number';
+  if (data.role !== undefined && !STAFF_ROLES.includes(data.role)) return `Role must be one of: ${STAFF_ROLES.join(', ')}`;
+  if (data.specialization !== undefined && !SPECIALIZATIONS.includes(data.specialization)) return 'Invalid specialization';
+  if (data.startTime !== undefined && !isValidTime(data.startTime)) return 'Start time must be in HH:mm format';
+  if (data.endTime !== undefined && !isValidTime(data.endTime)) return 'End time must be in HH:mm format';
+  if (data.hostels !== undefined && !isValidHostelList(data.hostels)) return 'Please select at least one valid hostel';
+  if (data.isAvailable !== undefined && typeof data.isAvailable !== 'boolean') return 'isAvailable must be true or false';
+  return null;
+};
+
+const pickStaffFields = (body) => {
+  const fields = ['name', 'role', 'phone', 'shift', 'startTime', 'endTime', 'hostels', 'specialization', 'isAvailable', 'notes'];
+  const picked = Object.fromEntries(fields.filter((field) => body[field] !== undefined).map((field) => [field, body[field]]));
+  ['name', 'phone', 'shift', 'notes'].forEach((field) => {
+    if (typeof picked[field] === 'string') picked[field] = picked[field].trim();
+  });
+  return picked;
+};
 
 // @desc    Get all staff
 // @route   GET /api/staff
@@ -6,67 +40,37 @@ import Staff from '../models/Staff.js';
 export const getAllStaff = async (req, res) => {
   try {
     const { role, isAvailable } = req.query;
-
-    let query = {};
-
-    if (role) {
-      query.role = role;
-    }
-
-    if (isAvailable !== undefined) {
-      query.isAvailable = isAvailable === 'true';
-    }
-
-    const staff = await Staff.find(query).sort({ role: 1, name: 1 });
-
-    res.status(200).json({
-      success: true,
-      count: staff.length,
-      staff,
+    const staff = await Staff.list({
+      role,
+      isAvailable: isAvailable === undefined ? undefined : isAvailable === 'true',
     });
+    return res.status(200).json({ success: true, count: staff.length, staff });
   } catch (error) {
-    console.error('Get all staff error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Get all staff');
   }
 };
 
-// @desc    Get available staff (for students)
+// @desc    Get available staff (students see only staff serving their hostel)
 // @route   GET /api/staff/available
 // @access  Private
 export const getAvailableStaff = async (req, res) => {
   try {
-    const staff = await Staff.find({ isAvailable: true }).sort({ role: 1, name: 1 });
+    let staff = await Staff.list({ isAvailable: true });
 
-    // START MODIFICATION
-    let filteredStaff = staff;
-
-    // Filter by hostel if user is a student
-    if (req.user && req.user.role === 'student' && req.user.hostelName) {
-      filteredStaff = staff.filter(s => s.hostels && s.hostels.includes(req.user.hostelName));
+    if (req.user?.role === 'student' && req.user.hostelName) {
+      staff = staff.filter((member) => staffServesHostel(member, req.user.hostelName));
     }
-    // END MODIFICATION
 
-    // Group by role
-    const managers = filteredStaff.filter((s) => s.role === 'Manager');
-    const attendees = filteredStaff.filter((s) => s.role === 'Attendee');
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       staff: {
-        managers,
-        attendees,
-        total: filteredStaff.length,
+        managers: staff.filter((member) => member.role === 'Manager'),
+        attendees: staff.filter((member) => member.role === 'Attendee'),
+        total: staff.length,
       },
     });
   } catch (error) {
-    console.error('Get available staff error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Get available staff');
   }
 };
 
@@ -76,222 +80,103 @@ export const getAvailableStaff = async (req, res) => {
 export const getStaff = async (req, res) => {
   try {
     const staff = await Staff.findById(req.params.id);
-
-    if (!staff) {
-      return res.status(404).json({
-        success: false,
-        message: 'Staff member not found',
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      staff,
-    });
+    if (!staff) return fail(res, 404, 'Staff member not found');
+    return res.status(200).json({ success: true, staff });
   } catch (error) {
-    console.error('Get staff error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Get staff');
   }
 };
 
-// @desc    Add new staff member (Admin only)
+// @desc    Add new staff member
 // @route   POST /api/staff
 // @access  Private (Admin)
 export const addStaff = async (req, res) => {
   try {
-    const { name, role, phone, shift, startTime, endTime, hostels, specialization, isAvailable, notes } = req.body;
+    const data = {
+      hostels: ['Nrupatunga'],
+      specialization: 'General',
+      isAvailable: true,
+      notes: '',
+      ...pickStaffFields(req.body),
+    };
 
-    // Validate required fields
-    if (!name || !role || !phone || !shift || !startTime || !endTime) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide all required fields (name, role, phone, shift, start/end time)',
-      });
-    }
+    const problem = validateStaff(data, ['name', 'role', 'phone', 'shift', 'startTime', 'endTime']);
+    if (problem) return fail(res, 400, problem);
 
-    // Strict Validation
-    if (name.trim().length < 3 || /^(.)\1+$/.test(name.trim())) {
-      return res.status(400).json({
-        success: false,
-        message: 'Name must be at least 3 characters long and valid',
-      });
-    }
-
-    // Phone validation (10 digits)
-    const phoneRegex = /^[6-9]\d{9}$/;
-    if (!phoneRegex.test(phone.replace(/\D/g, ''))) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please enter a valid 10-digit phone number',
-      });
-    }
-
-    const staff = await Staff.create({
-      name,
-      role,
-      phone,
-      shift,
-      startTime,
-      endTime,
-      hostels: hostels || ['Nrupatunga Hostel'],
-      specialization: specialization || 'General',
-      isAvailable: isAvailable !== undefined ? isAvailable : true,
-      notes: notes || '',
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Staff member added successfully',
-      staff,
-    });
+    const staff = await Staff.create(data);
+    return res.status(201).json({ success: true, message: 'Staff member added successfully', staff });
   } catch (error) {
-    console.error('Add staff error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Add staff');
   }
 };
 
-// @desc    Update staff member (Admin only)
+// @desc    Update staff member
 // @route   PUT /api/staff/:id
 // @access  Private (Admin)
 export const updateStaff = async (req, res) => {
   try {
-    const { name, role, phone, shift, startTime, endTime, hostels, specialization, isAvailable, notes } = req.body;
+    const existing = await Staff.findById(req.params.id);
+    if (!existing) return fail(res, 404, 'Staff member not found');
 
-    const staff = await Staff.findById(req.params.id);
-
-    if (!staff) {
-      return res.status(404).json({
-        success: false,
-        message: 'Staff member not found',
-      });
-    }
-
-    // Validation if updating name or phone
-    if (name) {
-      if (name.trim().length < 3 || /^(.)\1+$/.test(name.trim())) {
-        return res.status(400).json({ success: false, message: 'Name must be at least 3 characters long' });
-      }
-      staff.name = name;
-    }
-
-    if (phone) {
-      const phoneRegex = /^[6-9]\d{9}$/;
-      if (!phoneRegex.test(phone.replace(/\D/g, ''))) {
-        return res.status(400).json({ success: false, message: 'Please enter a valid 10-digit phone number' });
-      }
-      staff.phone = phone;
-    }
-
-    // Update fields
-    if (role) staff.role = role;
-    if (shift) staff.shift = shift;
-    if (startTime) staff.startTime = startTime;
-    if (endTime) staff.endTime = endTime;
-    if (hostels) staff.hostels = hostels;
-    if (specialization) staff.specialization = specialization;
-    if (isAvailable !== undefined) staff.isAvailable = isAvailable;
-    if (notes !== undefined) staff.notes = notes;
-
-    await staff.save();
-
-    res.status(200).json({
-      success: true,
-      message: 'Staff member updated successfully',
-      staff,
+    const changes = pickStaffFields(req.body);
+    // Empty strings for required fields mean "unchanged", as before.
+    ['name', 'role', 'phone', 'shift', 'startTime', 'endTime', 'specialization'].forEach((field) => {
+      if (changes[field] === '') delete changes[field];
     });
+
+    const problem = validateStaff(changes);
+    if (problem) return fail(res, 400, problem);
+
+    const staff = await Staff.update(existing.id, changes);
+    return res.status(200).json({ success: true, message: 'Staff member updated successfully', staff });
   } catch (error) {
-    console.error('Update staff error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Update staff');
   }
 };
 
-// @desc    Toggle staff availability (Admin only)
+// @desc    Toggle staff availability
 // @route   PUT /api/staff/:id/availability
 // @access  Private (Admin)
 export const toggleAvailability = async (req, res) => {
   try {
     const { isAvailable, notes } = req.body;
+    if (typeof isAvailable !== 'boolean') return fail(res, 400, 'Please provide isAvailable as true or false');
 
-    const staff = await Staff.findById(req.params.id);
+    const existing = await Staff.findById(req.params.id);
+    if (!existing) return fail(res, 404, 'Staff member not found');
 
-    if (!staff) {
-      return res.status(404).json({
-        success: false,
-        message: 'Staff member not found',
-      });
-    }
-
-    staff.isAvailable = isAvailable;
-    staff.notes = notes || '';
-
-    await staff.save();
-
-    res.status(200).json({
+    const staff = await Staff.update(existing.id, { isAvailable, notes: String(notes || '').trim() });
+    return res.status(200).json({
       success: true,
       message: `Staff member marked as ${isAvailable ? 'available' : 'unavailable'}`,
       staff,
     });
   } catch (error) {
-    console.error('Toggle availability error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Toggle availability');
   }
 };
 
-// @desc    Delete staff member (Admin only)
+// @desc    Delete staff member
 // @route   DELETE /api/staff/:id
 // @access  Private (Admin)
 export const deleteStaff = async (req, res) => {
   try {
-    const staff = await Staff.findById(req.params.id);
+    const existing = await Staff.findById(req.params.id);
+    if (!existing) return fail(res, 404, 'Staff member not found');
 
-    if (!staff) {
-      return res.status(404).json({
-        success: false,
-        message: 'Staff member not found',
-      });
-    }
-
-    await staff.deleteOne();
-
-    res.status(200).json({
-      success: true,
-      message: 'Staff member deleted successfully',
-    });
+    await Staff.remove(existing.id);
+    return res.status(200).json({ success: true, message: 'Staff member deleted successfully' });
   } catch (error) {
-    console.error('Delete staff error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Delete staff');
   }
 };
 
 // @desc    Initialize default staff data
 // @route   POST /api/staff/initialize
-// @access  Private (Admin) - Use once to populate data
+// @access  Private (Admin) - use once to populate data
 export const initializeStaff = async (req, res) => {
   try {
-    // Check if staff already exists
-    const existingStaff = await Staff.countDocuments();
-
-    if (existingStaff > 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Staff data already exists. Use update instead.',
-      });
-    }
+    if ((await Staff.count()) > 0) return fail(res, 400, 'Staff data already exists. Use update instead.');
 
     const defaultStaff = [
       // Managers
@@ -379,19 +264,19 @@ export const initializeStaff = async (req, res) => {
       },
     ];
 
-    const staff = await Staff.insertMany(defaultStaff);
+    const staff = await Staff.createMany(defaultStaff.map((member) => ({
+      specialization: 'General',
+      notes: '',
+      ...member,
+    })));
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Default staff data initialized successfully',
       count: staff.length,
       staff,
     });
   } catch (error) {
-    console.error('Initialize staff error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Initialize staff');
   }
 };

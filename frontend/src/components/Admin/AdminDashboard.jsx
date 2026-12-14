@@ -3,16 +3,12 @@ import { Link } from 'react-router-dom';
 import { getDashboardStats } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import Navbar from '../Shared/Navbar';
-import { STATUS_COLORS } from '../../utils/constants';
 
 const AdminDashboard = () => {
   const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchStats();
-  }, []);
 
   const fetchStats = async () => {
     try {
@@ -24,6 +20,10 @@ const AdminDashboard = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchStats();
+  }, []);
 
   if (loading) {
     return (
@@ -258,6 +258,18 @@ const AdminDashboard = () => {
                   </span>
                   <span className="text-2xl font-bold">{stats?.staff?.available || 0}</span>
                 </div>
+                <div className="flex items-center justify-between border-t border-gray-700 pt-4">
+                  <span className="text-gray-300 text-sm">Avg. resolution time</span>
+                  <span className="text-2xl font-bold">
+                    {stats?.averageResolutionDays ? `${stats.averageResolutionDays} d` : '—'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-300 text-sm">Open high-priority</span>
+                  <span className={`text-2xl font-bold ${stats?.highPriorityOpen ? 'text-red-300' : ''}`}>
+                    {stats?.highPriorityOpen || 0}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -308,6 +320,15 @@ const AdminDashboard = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
                   </svg>
                   Manage Complaints
+                </Link>
+                <Link
+                  to="/admin/students"
+                  className="block w-full py-3 px-4 bg-gray-50 hover:bg-gray-100 rounded-lg text-left transition-colors flex items-center text-sm font-medium text-gray-700"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+                  </svg>
+                  Manage Students
                 </Link>
                 <Link
                   to="/admin/staff"

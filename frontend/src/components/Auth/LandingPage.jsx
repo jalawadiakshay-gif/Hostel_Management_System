@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { login as loginAPI } from '../../services/api';
+import { getApiErrorMessage } from '../../utils/apiError';
 import logo from '../../assets/kle_logo.png';
 
 const LandingPage = () => {
@@ -41,7 +42,7 @@ const LandingPage = () => {
         navigate('/student/dashboard', { replace: true });
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please check your credentials.');
+      setError(getApiErrorMessage(err, 'Login failed. Please check your credentials.'));
     } finally {
       setLoading(false);
     }
@@ -178,6 +179,11 @@ const LandingPage = () => {
                       </svg>
                     )}
                   </button>
+                </div>
+                <div className="mt-1 text-right">
+                  <Link to="/forgot-password" className="text-xs text-kle-red hover:text-red-700 font-medium">
+                    Forgot password?
+                  </Link>
                 </div>
               </div>
 

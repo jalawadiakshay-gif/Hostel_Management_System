@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { setPassword } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const SetPassword = () => {
   const navigate = useNavigate();
@@ -17,12 +18,13 @@ const SetPassword = () => {
   });
 
   const email = location.state?.email || sessionStorage.getItem('verifiedEmail');
+  const setupToken = location.state?.setupToken || sessionStorage.getItem('passwordSetupToken');
 
   useEffect(() => {
-    if (!email) {
+    if (!email || !setupToken) {
       navigate('/register');
     }
-  }, [email, navigate]);
+  }, [email, navigate, setupToken]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -55,6 +57,7 @@ const SetPassword = () => {
       const response = await setPassword({
         email,
         password: formData.password,
+        setupToken,
       });
 
       if (response.data.success) {
@@ -63,8 +66,8 @@ const SetPassword = () => {
 
         // Clear session storage
         sessionStorage.removeItem('registrationEmail');
-        sessionStorage.removeItem('registrationName');
         sessionStorage.removeItem('verifiedEmail');
+        sessionStorage.removeItem('passwordSetupToken');
 
         // Redirect to dashboard
         const redirectPath = response.data.user.role === 'admin'
@@ -74,7 +77,7 @@ const SetPassword = () => {
         navigate(redirectPath, { replace: true });
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to set password. Please try again.');
+      setError(getApiErrorMessage(err, 'Failed to set password. Please try again.'));
     } finally {
       setLoading(false);
     }

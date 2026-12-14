@@ -24,6 +24,9 @@ export default defineConfig([
     },
     rules: {
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      // Pages load their data on mount with useEffect; the state updates happen
+      // after the request resolves, so this React Compiler rule is advisory here.
+      'react-hooks/set-state-in-effect': 'warn',
     },
   },
 ])

@@ -7,9 +7,6 @@ const ViewFeedback = () => {
   const [loading, setLoading] = useState(true);
   const [filterRating, setFilterRating] = useState('all');
 
-  useEffect(() => {
-    fetchFeedback();
-  }, []);
 
   const fetchFeedback = async () => {
     try {
@@ -21,6 +18,10 @@ const ViewFeedback = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchFeedback();
+  }, []);
 
   const StarRating = ({ rating }) => {
     return (

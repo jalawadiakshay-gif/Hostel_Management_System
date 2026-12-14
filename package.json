@@ -1,0 +1,9 @@
+{
+  "name": "hostel-management-system",
+  "private": true,
+  "type": "module",
+  "description": "Vercel deployment wrapper: frontend/ is the static site, api/ runs backend/ as a serverless function.",
+  "engines": {
+    "node": "22.x"
+  }
+}

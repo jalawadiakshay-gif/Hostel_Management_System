@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { getComplaints } from '../../services/api';
 import Navbar from '../Shared/Navbar';
-import { STATUS_COLORS } from '../../utils/constants';
 
 const StudentDashboard = () => {
   const { user } = useAuth();
@@ -11,9 +10,6 @@ const StudentDashboard = () => {
   const [recentComplaints, setRecentComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchData();
-  }, []);
 
   const fetchData = async () => {
     try {
@@ -72,6 +68,10 @@ const StudentDashboard = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
 
   const statCards = [
     {

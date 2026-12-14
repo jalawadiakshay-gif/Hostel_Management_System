@@ -6,9 +6,6 @@ const StaffPage = () => {
   const [staff, setStaff] = useState({ managers: [], attendees: [] });
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchStaff();
-  }, []);
 
   const fetchStaff = async () => {
     try {
@@ -51,6 +48,10 @@ const StaffPage = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchStaff();
+  }, []);
 
   const StaffCard = ({ member }) => (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-shadow group">

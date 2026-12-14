@@ -40,7 +40,7 @@ export const HOSTEL_NAMES = [
 ];
 
 // API Base URL
-export const API_BASE_URL = 'http://localhost:5000/api';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 // Max file size for image upload (5MB)
 export const MAX_FILE_SIZE = 5 * 1024 * 1024;

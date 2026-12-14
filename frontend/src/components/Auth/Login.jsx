@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { login as loginAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { getApiErrorMessage } from '../../utils/apiError';
+import logo from '../../assets/kle_logo.png';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -9,6 +11,7 @@ const Login = () => {
   const { login } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const notice = location.state?.message || '';
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
@@ -57,7 +60,7 @@ const Login = () => {
         navigate(redirectPath, { replace: true });
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please check your credentials.');
+      setError(getApiErrorMessage(err, 'Login failed. Please check your credentials.'));
     } finally {
       setLoading(false);
     }
@@ -76,8 +79,7 @@ const Login = () => {
         {/* Logo & Header */}
         <div className="text-center mb-8">
           <Link to="/" className="inline-block mb-4">
-            <img src="https://upload.wikimedia.org/wikipedia/en/thumb/5/52/KLE_Technological_University_logo.svg/1200px-KLE_Technological_University_logo.svg.png"
-              alt="KLE Logo" style={{ height: "60px", width: "auto" }} onError={(e) => { e.target.style.display = 'none'; }} />
+            <img src={logo} alt="KLE Logo" style={{ height: '60px', width: 'auto' }} />
           </Link>
           <h2 className="text-3xl font-extrabold text-gray-900">
             {isAdminLogin ? 'Admin Login' : 'Welcome Back'}
@@ -96,8 +98,11 @@ const Login = () => {
               <p className="text-red-700 text-sm">{error}</p>
             </div>
           )}
-          {/* Admin Registration Link */}
-
+          {notice && !error && (
+            <div className="mb-6 p-4 bg-green-50 border-l-4 border-green-500 rounded-r-md">
+              <p className="text-green-700 text-sm">{notice}</p>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Email */}
@@ -147,6 +152,15 @@ const Login = () => {
                     </svg>
                   )}
                 </button>
+              </div>
+              <div className="mt-2 text-right">
+                <Link
+                  to="/forgot-password"
+                  state={{ from: isAdminLogin ? 'admin' : 'student' }}
+                  className="text-sm text-kle-red hover:text-red-700 font-medium"
+                >
+                  Forgot password?
+                </Link>
               </div>
             </div>
 

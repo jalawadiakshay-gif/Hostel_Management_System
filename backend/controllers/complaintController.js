@@ -1,133 +1,110 @@
-import Complaint from '../models/Complaint.js';
-import Category from '../models/Category.js';
-import { uploadToCloudinary, deleteFromCloudinary } from '../config/cloudinary.js';
+import Complaint, { EMPTY_FEEDBACK } from '../models/Complaint.js';
+import Staff from '../models/Staff.js';
+import { uploadImage, deleteImage } from '../config/storage.js';
 import { deleteLocalFile } from '../middleware/upload.js';
 import { sendStatusUpdateEmail } from '../config/email.js';
+import { staffServesHostel } from '../utils/hostel.js';
+import { sendError, fail } from '../utils/http.js';
+import { CATEGORIES, PRIORITIES, STATUSES } from '../utils/constants.js';
+
+const MAX_NOTE_LENGTH = 500;
+
+const historyEntry = (status, note, by) => ({
+  status,
+  note: note ? String(note).trim().slice(0, MAX_NOTE_LENGTH) : '',
+  by,
+  at: new Date(),
+});
 
 // @desc    Create new complaint
 // @route   POST /api/complaints
 // @access  Private (Student)
 export const createComplaint = async (req, res) => {
+  let uploaded = null;
+  let complaintSaved = false;
+
   try {
-    const { title, description, category, roomNumber, block, priority } = req.body;
+    const title = String(req.body.title || '').trim();
+    const description = String(req.body.description || '').trim();
+    const { category } = req.body;
+    const priority = req.body.priority || 'Medium';
 
-    // Validate required fields
-    if (!title || !description || !category || !roomNumber || !block || !req.body.hostelName) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide all required fields',
-      });
+    if (!title || !description || !category) return fail(res, 400, 'Please provide all required fields');
+    if (title.length > 200) return fail(res, 400, 'Title cannot exceed 200 characters');
+    if (description.length > 1000) return fail(res, 400, 'Description cannot exceed 1000 characters');
+    if (!CATEGORIES.includes(category)) return fail(res, 400, 'Please select a valid category');
+    if (!PRIORITIES.includes(priority)) return fail(res, 400, 'Please select a valid priority');
+
+    if (!req.user.roomNumber || !req.user.block || !req.user.hostelName) {
+      return fail(res, 400, 'Complete your room, block, and hostel details in your profile before raising a complaint.');
     }
 
-    let imageUrl = null;
-    let imagePublicId = null;
-
-    // Handle image upload if file exists
     if (req.file) {
-      const uploadResult = await uploadToCloudinary(req.file.path);
-
-      if (uploadResult.success) {
-        imageUrl = uploadResult.url;
-        imagePublicId = uploadResult.publicId;
+      const result = await uploadImage(req.file.path, req.file.mimetype);
+      if (!result.success) {
+        return fail(
+          res,
+          result.notConfigured ? 503 : 502,
+          result.notConfigured
+            ? 'Photo uploads are not configured. Remove the photo or contact the administrator.'
+            : 'Photo upload failed. Please try again.',
+        );
       }
-
-      // Delete local file after upload
-      deleteLocalFile(req.file.path);
+      uploaded = result;
     }
 
-    // Generate unique Complaint ID (e.g., CMP-738291)
-    const complaintId = `CMP-${Math.floor(100000 + Math.random() * 900000)}`;
-
-    // Create complaint
     const complaint = await Complaint.create({
-      student: req.user.id,
-      complaintId,
+      studentId: req.user.id,
+      studentName: req.user.name,
       title,
       description,
       category,
-      roomNumber,
-      block,
-      hostelName: req.body.hostelName,
-      imageUrl,
-      imagePublicId,
-      priority: priority || 'Medium',
+      priority,
+      roomNumber: req.user.roomNumber,
+      block: req.user.block,
+      hostelName: req.user.hostelName,
+      imageUrl: uploaded?.url || null,
+      imageRef: uploaded?.ref || null,
+      imageProvider: uploaded?.provider || null,
     });
+    complaintSaved = true;
 
-    // Increment category count
-    await Category.incrementCount(category);
-
-    // Populate student details
-    await complaint.populate('student', 'name email roomNumber block');
-
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Complaint registered successfully',
-      complaint,
+      complaint: await Complaint.populate(complaint),
     });
   } catch (error) {
-    console.error('Create complaint error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    if (uploaded && !complaintSaved) await deleteImage(uploaded);
+    return sendError(res, error, 'Create complaint');
+  } finally {
+    if (req.file?.path) deleteLocalFile(req.file.path);
   }
 };
 
-// @desc    Get all complaints (for students: their own, for admin: all)
+// @desc    Get all complaints (students: their own, admin: all)
 // @route   GET /api/complaints
 // @access  Private
 export const getComplaints = async (req, res) => {
   try {
-    const { status, category, hostel, search } = req.query;
+    const { status, category, hostel, priority, search } = req.query;
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
 
-    let query = {};
-
-    // Students can only see their own complaints
-    if (req.user.role === 'student') {
-      query.student = req.user.id;
-    }
-
-    // Filter by status
-    if (status) {
-      query.status = status;
-    }
-
-    // Filter by category
-    if (category) {
-      query.category = category;
-    }
-
-    // Filter by hostel
-    if (hostel) {
-      query.hostelName = hostel;
-    }
-
-    // Search functionality
-    if (search) {
-      const searchRegex = new RegExp(search, 'i');
-      query.$or = [
-        { complaintId: searchRegex },
-        { title: searchRegex },
-        { description: searchRegex }
-      ];
-    }
-
-    const complaints = await Complaint.find(query)
-      .populate('student', 'name email roomNumber block phoneNumber')
-      .populate('assignedTo', 'name role phone shift')
-      .sort({ createdAt: -1 });
-
-    res.status(200).json({
-      success: true,
-      count: complaints.length,
-      complaints,
+    const complaints = await Complaint.list({
+      studentId: req.user.role === 'student' ? req.user.id : undefined,
+      status,
+      category,
+      hostel,
+      priority,
+      search,
+      limit: Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 1000) : undefined,
     });
+
+    const populated = await Complaint.populate(complaints);
+
+    return res.status(200).json({ success: true, count: populated.length, complaints: populated });
   } catch (error) {
-    console.error('Get complaints error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Get complaints');
   }
 };
 
@@ -136,169 +113,140 @@ export const getComplaints = async (req, res) => {
 // @access  Private
 export const getComplaint = async (req, res) => {
   try {
-    const complaint = await Complaint.findById(req.params.id)
-      .populate('student', 'name email roomNumber block phoneNumber')
-      .populate('assignedTo', 'name role phone shift');
+    const complaint = await Complaint.findById(req.params.id);
+    if (!complaint) return fail(res, 404, 'Complaint not found');
 
-    if (!complaint) {
-      return res.status(404).json({
-        success: false,
-        message: 'Complaint not found',
-      });
+    if (req.user.role === 'student' && complaint.studentId !== req.user.id) {
+      return fail(res, 403, 'Not authorized to view this complaint');
     }
 
-    // Students can only view their own complaints
-    if (req.user.role === 'student' && complaint.student._id.toString() !== req.user.id) {
-      return res.status(403).json({
-        success: false,
-        message: 'Not authorized to view this complaint',
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      complaint,
-    });
+    return res.status(200).json({ success: true, complaint: await Complaint.populate(complaint) });
   } catch (error) {
-    console.error('Get complaint error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Get complaint');
   }
 };
 
-// @desc    Update complaint status (Admin only)
+// @desc    Update complaint status, with an optional note for the student
 // @route   PUT /api/complaints/:id/status
 // @access  Private (Admin)
 export const updateComplaintStatus = async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status, note } = req.body;
+    if (!STATUSES.includes(status)) return fail(res, 400, 'Please provide a valid status');
 
-    if (!status || !['Pending', 'In Progress', 'Resolved'].includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide a valid status',
-      });
-    }
+    const complaint = await Complaint.findById(req.params.id);
+    if (!complaint) return fail(res, 404, 'Complaint not found');
 
-    const complaint = await Complaint.findById(req.params.id).populate('student', 'name email');
-
-    if (!complaint) {
-      return res.status(404).json({
-        success: false,
-        message: 'Complaint not found',
-      });
-    }
-
-    complaint.status = status;
+    const changes = {
+      status,
+      history: [...(complaint.history || []), historyEntry(status, note, req.user.name || 'Admin')],
+    };
 
     if (status === 'Resolved') {
-      complaint.resolvedAt = new Date();
+      changes.resolvedAt = new Date();
+    } else {
+      changes.resolvedAt = null;
+      changes.feedback = EMPTY_FEEDBACK;
     }
 
-    await complaint.save();
+    const updated = await Complaint.populate(await Complaint.update(complaint.id, changes));
 
-    // Send email notification to student
-    await sendStatusUpdateEmail(
-      complaint.student.email,
-      complaint.title,
-      status,
-      complaint.student.name,
-      complaint.complaintId // Pass complaintId
-    );
+    // Notify the student; a mail failure must not undo the status change.
+    if (updated.student?.email) {
+      await sendStatusUpdateEmail(
+        updated.student.email,
+        updated.title,
+        status,
+        updated.student.name,
+        updated.complaintId,
+        note ? String(note).trim().slice(0, MAX_NOTE_LENGTH) : '',
+      );
+    }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: `Complaint status updated to ${status}`,
-      complaint,
+      complaint: updated,
     });
   } catch (error) {
-    console.error('Update status error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Update status');
   }
 };
 
-// @desc    Assign complaint to staff (Admin only)
+// @desc    Assign complaint to staff
 // @route   PUT /api/complaints/:id/assign
 // @access  Private (Admin)
 export const assignComplaint = async (req, res) => {
   try {
     const { staffId } = req.body;
-
-    if (!staffId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide staff ID',
-      });
-    }
+    if (!staffId || typeof staffId !== 'string') return fail(res, 400, 'Please provide a valid staff ID');
 
     const complaint = await Complaint.findById(req.params.id);
+    if (!complaint) return fail(res, 404, 'Complaint not found');
 
-    if (!complaint) {
-      return res.status(404).json({
-        success: false,
-        message: 'Complaint not found',
-      });
+    const staff = await Staff.findById(staffId);
+    if (!staff) return fail(res, 404, 'Staff member not found');
+    if (!staff.isAvailable) return fail(res, 400, 'This staff member is currently unavailable');
+    if (!staffServesHostel(staff, complaint.hostelName)) {
+      return fail(res, 400, 'This staff member is not assigned to the complaint hostel');
     }
 
-    complaint.assignedTo = staffId;
-    complaint.status = 'In Progress';
-    await complaint.save();
+    const updated = await Complaint.update(complaint.id, {
+      assignedToId: staff.id,
+      status: 'In Progress',
+      resolvedAt: null,
+      feedback: EMPTY_FEEDBACK,
+      history: [
+        ...(complaint.history || []),
+        historyEntry('In Progress', `Assigned to ${staff.name} (${staff.role})`, req.user.name || 'Admin'),
+      ],
+    });
 
-    await complaint.populate('assignedTo', 'name role phone shift');
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Complaint assigned successfully',
-      complaint,
+      complaint: await Complaint.populate(updated),
     });
   } catch (error) {
-    console.error('Assign complaint error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Assign complaint');
   }
 };
 
-// @desc    Delete complaint (Admin only)
+// @desc    Delete complaint
 // @route   DELETE /api/complaints/:id
 // @access  Private (Admin)
 export const deleteComplaint = async (req, res) => {
   try {
     const complaint = await Complaint.findById(req.params.id);
+    if (!complaint) return fail(res, 404, 'Complaint not found');
 
-    if (!complaint) {
-      return res.status(404).json({
-        success: false,
-        message: 'Complaint not found',
-      });
-    }
+    await Complaint.remove(complaint.id);
+    await deleteImage({ provider: complaint.imageProvider, ref: complaint.imageRef });
 
-    // Delete image from Cloudinary if exists
-    if (complaint.imagePublicId) {
-      await deleteFromCloudinary(complaint.imagePublicId);
-    }
-
-    // Decrement category count
-    await Category.decrementCount(complaint.category);
-
-    await complaint.deleteOne();
-
-    res.status(200).json({
-      success: true,
-      message: 'Complaint deleted successfully',
-    });
+    return res.status(200).json({ success: true, message: 'Complaint deleted successfully' });
   } catch (error) {
-    console.error('Delete complaint error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Delete complaint');
+  }
+};
+
+// @desc    Withdraw (delete) one's own complaint while it is still pending
+// @route   DELETE /api/complaints/:id/withdraw
+// @access  Private (Student)
+export const withdrawComplaint = async (req, res) => {
+  try {
+    const complaint = await Complaint.findById(req.params.id);
+    if (!complaint) return fail(res, 404, 'Complaint not found');
+    if (complaint.studentId !== req.user.id) return fail(res, 403, 'Not authorized to withdraw this complaint');
+    if (complaint.status !== 'Pending' || complaint.assignedToId) {
+      return fail(res, 400, 'Only pending complaints that are not yet assigned can be withdrawn');
+    }
+
+    await Complaint.remove(complaint.id);
+    await deleteImage({ provider: complaint.imageProvider, ref: complaint.imageRef });
+
+    return res.status(200).json({ success: true, message: 'Complaint withdrawn successfully' });
+  } catch (error) {
+    return sendError(res, error, 'Withdraw complaint');
   }
 };
 
@@ -309,56 +257,37 @@ export const submitFeedback = async (req, res) => {
   try {
     const { rating, comment } = req.body;
 
-    if (!rating || rating < 1 || rating > 5) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide a rating between 1 and 5',
-      });
+    const numericRating = Number(rating);
+    if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
+      return fail(res, 400, 'Please provide a rating between 1 and 5');
     }
+    if (comment && String(comment).length > 500) return fail(res, 400, 'Feedback cannot exceed 500 characters');
 
     const complaint = await Complaint.findById(req.params.id);
-
-    if (!complaint) {
-      return res.status(404).json({
-        success: false,
-        message: 'Complaint not found',
-      });
+    if (!complaint) return fail(res, 404, 'Complaint not found');
+    if (complaint.studentId !== req.user.id) {
+      return fail(res, 403, 'Not authorized to provide feedback for this complaint');
+    }
+    if (complaint.status !== 'Resolved') return fail(res, 400, 'Can only provide feedback for resolved complaints');
+    if (complaint.feedback?.submittedAt) {
+      return fail(res, 400, 'Feedback has already been submitted for this complaint');
     }
 
-    // Check if complaint belongs to the student
-    if (complaint.student.toString() !== req.user.id) {
-      return res.status(403).json({
-        success: false,
-        message: 'Not authorized to provide feedback for this complaint',
-      });
-    }
+    const updated = await Complaint.update(complaint.id, {
+      feedback: {
+        rating: numericRating,
+        comment: String(comment || '').trim(),
+        submittedAt: new Date(),
+      },
+    });
 
-    if (complaint.status !== 'Resolved') {
-      return res.status(400).json({
-        success: false,
-        message: 'Can only provide feedback for resolved complaints',
-      });
-    }
-
-    complaint.feedback = {
-      rating,
-      comment: comment || '',
-      submittedAt: new Date(),
-    };
-
-    await complaint.save();
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Feedback submitted successfully',
-      complaint,
+      complaint: await Complaint.populate(updated),
     });
   } catch (error) {
-    console.error('Submit feedback error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Submit feedback');
   }
 };
 
@@ -367,46 +296,11 @@ export const submitFeedback = async (req, res) => {
 // @access  Private
 export const getComplaintStats = async (req, res) => {
   try {
-    let query = {};
-
-    // Students can only see their own stats
-    if (req.user.role === 'student') {
-      query.student = req.user.id;
-    }
-
-    const stats = await Complaint.aggregate([
-      { $match: query },
-      {
-        $group: {
-          _id: '$status',
-          count: { $sum: 1 },
-        },
-      },
-    ]);
-
-    const result = {
-      total: 0,
-      pending: 0,
-      inProgress: 0,
-      resolved: 0,
-    };
-
-    stats.forEach((stat) => {
-      result.total += stat.count;
-      if (stat._id === 'Pending') result.pending = stat.count;
-      if (stat._id === 'In Progress') result.inProgress = stat.count;
-      if (stat._id === 'Resolved') result.resolved = stat.count;
+    const complaints = await Complaint.list({
+      studentId: req.user.role === 'student' ? req.user.id : undefined,
     });
-
-    res.status(200).json({
-      success: true,
-      stats: result,
-    });
+    return res.status(200).json({ success: true, stats: Complaint.statusCounts(complaints) });
   } catch (error) {
-    console.error('Get stats error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Get stats');
   }
 };

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { updateProfile } from '../../services/api';
+import { updateProfile, changePassword } from '../../services/api';
+import { getApiErrorMessage } from '../../utils/apiError';
 import { useAuth } from '../../context/AuthContext';
 import Navbar from '../Shared/Navbar';
 import { BLOCKS, HOSTEL_NAMES } from '../../utils/constants';
@@ -10,6 +11,38 @@ const Profile = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  const isStudent = user?.role === 'student';
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [passwordStatus, setPasswordStatus] = useState({ loading: false, error: '', success: '' });
+
+  const handlePasswordChange = (e) => {
+    setPasswordForm({ ...passwordForm, [e.target.name]: e.target.value });
+    setPasswordStatus({ loading: false, error: '', success: '' });
+  };
+
+  const handlePasswordSubmit = async (e) => {
+    e.preventDefault();
+    if (passwordForm.newPassword.length < 6) {
+      setPasswordStatus({ loading: false, error: 'New password must be at least 6 characters long', success: '' });
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordStatus({ loading: false, error: 'New passwords do not match', success: '' });
+      return;
+    }
+    setPasswordStatus({ loading: true, error: '', success: '' });
+    try {
+      const response = await changePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPasswordStatus({ loading: false, error: '', success: response.data.message });
+    } catch (err) {
+      setPasswordStatus({ loading: false, error: getApiErrorMessage(err, 'Could not change the password'), success: '' });
+    }
+  };
 
   const [formData, setFormData] = useState({
     name: user?.name || '',
@@ -40,7 +73,7 @@ const Profile = () => {
         setEditing(false);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update profile');
+      setError(getApiErrorMessage(err, 'Failed to update profile'));
     } finally {
       setLoading(false);
     }
@@ -186,7 +219,8 @@ const Profile = () => {
                 </div>
               </div>
 
-              {/* Hostel Name, Room & Block */}
+              {/* Hostel Name, Room & Block (students only) */}
+              {isStudent && (
               <div className="grid md:grid-cols-3 gap-6">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -263,6 +297,7 @@ const Profile = () => {
                   </div>
                 </div>
               </div>
+              )}
 
               {/* Action Buttons */}
               <div className="flex gap-4 pt-4 border-t border-gray-100 mt-6">
@@ -327,11 +362,13 @@ const Profile = () => {
               <div>
                 <p className="text-gray-500">Account Created</p>
                 <p className="font-medium text-gray-900 mt-1">
-                  {new Date(user?.createdAt || Date.now()).toLocaleDateString('en-US', {
-                    month: 'long',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
+                  {user?.createdAt
+                    ? new Date(user.createdAt).toLocaleDateString('en-US', {
+                      month: 'long',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })
+                    : '—'}
                 </p>
               </div>
               <div>
@@ -344,6 +381,49 @@ const Profile = () => {
             </div>
           </div>
         </div>
+
+        {/* Change Password */}
+        <form onSubmit={handlePasswordSubmit} className="mt-8 bg-white rounded-xl shadow-sm border border-gray-100 p-8">
+          <h3 className="text-lg font-semibold text-gray-900">Change Password</h3>
+          <p className="text-sm text-gray-500 mt-1 mb-6">Use at least 6 characters. You stay logged in after changing it.</p>
+
+          {passwordStatus.error && (
+            <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{passwordStatus.error}</div>
+          )}
+          {passwordStatus.success && (
+            <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-700">{passwordStatus.success}</div>
+          )}
+
+          <div className="grid md:grid-cols-3 gap-4">
+            {[
+              ['currentPassword', 'Current password', 'current-password'],
+              ['newPassword', 'New password', 'new-password'],
+              ['confirmPassword', 'Confirm new password', 'new-password'],
+            ].map(([name, label, autoComplete]) => (
+              <div key={name}>
+                <label htmlFor={`pw-${name}`} className="block text-sm font-medium text-gray-700 mb-2">{label}</label>
+                <input
+                  id={`pw-${name}`}
+                  type="password"
+                  name={name}
+                  autoComplete={autoComplete}
+                  required
+                  value={passwordForm[name]}
+                  onChange={handlePasswordChange}
+                  className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-transparent transition-all"
+                />
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="submit"
+            disabled={passwordStatus.loading}
+            className="mt-6 px-6 py-2.5 bg-gray-900 text-white rounded-lg font-medium hover:bg-gray-800 transition-colors disabled:opacity-50"
+          >
+            {passwordStatus.loading ? 'Updating…' : 'Update Password'}
+          </button>
+        </form>
       </div>
     </div>
   );

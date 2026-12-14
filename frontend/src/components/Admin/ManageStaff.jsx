@@ -20,9 +20,6 @@ const ManageStaff = () => {
     hostels: [],
   });
 
-  useEffect(() => {
-    fetchStaff();
-  }, []);
 
   const fetchStaff = async () => {
     try {
@@ -34,6 +31,10 @@ const ManageStaff = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchStaff();
+  }, []);
 
   const handleInitializeStaff = async () => {
     if (!confirm('This will add default staff data. Continue?')) return;
@@ -74,7 +75,7 @@ const ManageStaff = () => {
         startTime: to24(h1, m1, ap1),
         endTime: to24(h2, m2, ap2)
       };
-    } catch (e) {
+    } catch {
       return { startTime: '00:00', endTime: '00:00' };
     }
   };

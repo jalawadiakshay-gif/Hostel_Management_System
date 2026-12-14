@@ -1,84 +1,49 @@
+import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { sendOTPEmail } from '../config/email.js';
 import { sendTokenResponse } from '../middleware/auth.js';
+import { sendError, fail } from '../utils/http.js';
+import { HOSTELS, isAllowedEmail, PHONE_REGEX, normalizeEmail } from '../utils/constants.js';
 
-// @desc    Request OTP for user (Strict: Must exist in DB)
+const MIN_PASSWORD_LENGTH = 6;
+
+const isValidPassword = (password) => typeof password === 'string' && password.length >= MIN_PASSWORD_LENGTH;
+
+// @desc    Request a verification OTP (account must already be on the hostel list)
 // @route   POST /api/auth/register
 // @access  Public
 export const requestOTP = async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = normalizeEmail(req.body.email);
 
-    // Validate required fields
-    if (!email) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide email',
-      });
-    }
+    if (!email) return fail(res, 400, 'Please provide email');
+    if (!isAllowedEmail(email)) return fail(res, 400, 'Please use a valid KLE Tech email address');
 
-    // Check if email is valid KLE email
-    if (!email.endsWith('@kletech.ac.in')) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please use a valid KLE Tech email address',
-      });
-    }
+    const user = await User.findByEmail(email);
 
-    // Determine role based on email
-    const role = User.isAdminEmail(email) ? 'admin' : 'student';
-
-    // Check if user exists (Strict Check)
-    // We select OTP fields to update them
-    let user = await User.findOne({ email }).select('+otp +otpExpiry');
-
+    // Registration is limited to residents an administrator has added.
     if (!user) {
-      // STRICT: Do not allow new registrations if not seeded
-      return res.status(403).json({
-        success: false,
-        message: 'Your email is not found in the hostel list. Please contact the administrator.',
-      });
+      return fail(res, 403, 'Your email is not found in the hostel list. Please contact the administrator.');
     }
 
-    // If user exists, check if they are already fully set up (verified + password set)
-    // If they are just "seeded" (verified: false, password hidden/temp), we allow OTP.
     if (user.isVerified && user.isPasswordSet) {
-      return res.status(400).json({
-        success: false,
-        message: 'User already verified and password set. Please login.',
-      });
+      return fail(res, 400, 'User already verified and password set. Please login.');
     }
 
-    // Generate OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-    // Update existing user with OTP
-    user.otp = otp;
-    user.otpExpiry = Date.now() + 10 * 60 * 1000; // 10 minutes
-    await user.save();
-
-    // Send OTP email
-    // Use user.name from DB since we didn't get it from request (and it should be there from seed)
-    const emailResult = await sendOTPEmail(email, otp, user.name || 'Student');
+    const otp = await User.issueOTP(user.id, 'verify');
+    const emailResult = await sendOTPEmail(email, otp, user.name || 'Student', 'verify');
 
     if (!emailResult.success) {
-      return res.status(500).json({
-        success: false,
-        message: 'Error sending OTP email. Please try again.',
-      });
+      return fail(res, 500, 'Error sending OTP email. Please try again.');
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'OTP sent to your email. Please verify within 10 minutes.',
-      userId: user._id,
+      userId: user.id,
     });
   } catch (error) {
-    console.error('Request OTP error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Request OTP');
   }
 };
 
@@ -87,103 +52,76 @@ export const requestOTP = async (req, res) => {
 // @access  Public
 export const verifyOTP = async (req, res) => {
   try {
-    const { email, otp } = req.body;
+    const email = normalizeEmail(req.body.email);
+    const { otp } = req.body;
 
-    if (!email || !otp) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide email and OTP',
-      });
-    }
+    if (!email || !otp) return fail(res, 400, 'Please provide email and OTP');
 
-    // Find user with OTP
-    const user = await User.findOne({ email }).select('+otp +otpExpiry');
+    const user = await User.findByEmail(email);
+    if (!user) return fail(res, 404, 'User not found');
 
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found',
-      });
-    }
+    const result = await User.checkOTP(user, otp, 'verify');
+    if (!result.ok) return fail(res, 400, result.reason);
 
-    // Verify OTP
-    if (!user.verifyOTP(otp)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid or expired OTP',
-      });
-    }
+    await User.update(user.id, { isVerified: true });
 
-    // Mark as verified
-    user.isVerified = true;
-    user.otp = undefined;
-    user.otpExpiry = undefined;
-    await user.save();
+    const setupToken = jwt.sign(
+      { id: user.id, purpose: 'password-setup' },
+      process.env.JWT_SECRET,
+      { expiresIn: '10m' },
+    );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Email verified successfully. Please set your password.',
-      userId: user._id,
+      userId: user.id,
+      setupToken,
     });
   } catch (error) {
-    console.error('Verify OTP error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Verify OTP');
   }
 };
 
 // @desc    Set password after OTP verification
 // @route   POST /api/auth/set-password
-// @access  Public
+// @access  Public (requires the setup token from verify-otp)
 export const setPassword = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = normalizeEmail(req.body.email);
+    const { password, setupToken } = req.body;
 
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide email and password',
-      });
+    if (!email || !password || !setupToken) {
+      return fail(res, 400, 'Email verification has expired. Please verify your email again.');
+    }
+    if (!isValidPassword(password)) {
+      return fail(res, 400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     }
 
-    if (password.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password must be at least 6 characters',
-      });
+    let decodedToken;
+    try {
+      decodedToken = jwt.verify(setupToken, process.env.JWT_SECRET);
+    } catch {
+      return fail(res, 401, 'Email verification has expired. Please verify your email again.');
     }
 
-    const user = await User.findOne({ email });
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found',
-      });
+    if (decodedToken.purpose !== 'password-setup') {
+      return fail(res, 401, 'Invalid password setup token. Please verify your email again.');
     }
 
-    if (!user.isVerified) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please verify your email first',
-      });
+    const user = await User.findById(decodedToken.id);
+
+    if (!user || user.email !== email) {
+      return fail(res, 404, 'Verified account does not match this email address.');
+    }
+    if (!user.isVerified) return fail(res, 400, 'Please verify your email first');
+    if (user.isPasswordSet) {
+      return fail(res, 400, 'Password is already set. Please log in or use "Forgot password".');
     }
 
-    // Set new password
-    user.password = password;
-    user.isPasswordSet = true;
-    await user.save();
-
-    // Send token response
-    sendTokenResponse(user, 200, res, 'Password set successfully. You can now login.');
+    const updated = await User.update(user.id, { password, isPasswordSet: true });
+    return sendTokenResponse(updated, 200, res, 'Password set successfully. You can now login.');
   } catch (error) {
-    console.error('Set password error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Set password');
   }
 };
 
@@ -192,102 +130,128 @@ export const setPassword = async (req, res) => {
 // @access  Public
 export const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = normalizeEmail(req.body.email);
+    const { password } = req.body;
 
-    // Validate
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide email and password',
-      });
-    }
+    if (!email || !password) return fail(res, 400, 'Please provide email and password');
 
-    // Find user (include password for comparison)
-    const user = await User.findOne({ email }).select('+password');
+    const user = await User.findByEmail(email);
 
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid credentials',
-      });
-    }
+    if (!user) return fail(res, 401, 'Invalid credentials');
+    if (!user.isVerified) return fail(res, 401, 'Please verify your email first');
+    if (!user.isPasswordSet) return fail(res, 401, 'Please set your password first');
 
-    if (!user.isVerified) {
-      return res.status(401).json({
-        success: false,
-        message: 'Please verify your email first',
-      });
-    }
+    const isMatch = await User.comparePassword(user, password);
+    if (!isMatch) return fail(res, 401, 'Invalid credentials');
 
-    if (!user.isPasswordSet) {
-      return res.status(401).json({
-        success: false,
-        message: 'Please set your password first',
-      });
-    }
-
-    // Check password
-    const isMatch = await user.comparePassword(password);
-
-    if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid credentials',
-      });
-    }
-
-    // Send token response
-    sendTokenResponse(user, 200, res, 'Login successful');
+    return sendTokenResponse(user, 200, res, 'Login successful');
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
+    return sendError(res, error, 'Login');
+  }
+};
+
+// @desc    Send a password reset code to a registered account
+// @route   POST /api/auth/forgot-password
+// @access  Public
+export const forgotPassword = async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+    if (!isAllowedEmail(email)) return fail(res, 400, 'Please use a valid KLE Tech email address');
+
+    const user = await User.findByEmail(email);
+
+    // Only accounts that finished registration can reset a password.
+    if (!user || !user.isPasswordSet) {
+      return fail(res, 404, 'No registered account uses this email. New residents should register first.');
+    }
+
+    const otp = await User.issueOTP(user.id, 'reset');
+    const emailResult = await sendOTPEmail(email, otp, user.name || 'User', 'reset');
+    if (!emailResult.success) return fail(res, 500, 'Error sending reset code. Please try again.');
+
+    return res.status(200).json({
+      success: true,
+      message: 'A password reset code has been sent to your email.',
     });
+  } catch (error) {
+    return sendError(res, error, 'Forgot password');
+  }
+};
+
+// @desc    Reset password with the emailed code
+// @route   POST /api/auth/reset-password
+// @access  Public
+export const resetPassword = async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+    const { otp, password } = req.body;
+
+    if (!email || !otp || !password) return fail(res, 400, 'Please provide email, code, and new password');
+    if (!isValidPassword(password)) {
+      return fail(res, 400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    }
+
+    const user = await User.findByEmail(email);
+    if (!user) return fail(res, 400, 'Invalid or expired code');
+
+    const result = await User.checkOTP(user, otp, 'reset');
+    if (!result.ok) return fail(res, 400, result.reason);
+
+    await User.update(user.id, { password, isVerified: true, isPasswordSet: true });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password reset successfully. Please log in with your new password.',
+    });
+  } catch (error) {
+    return sendError(res, error, 'Reset password');
+  }
+};
+
+// @desc    Change password for the logged-in user
+// @route   PUT /api/auth/change-password
+// @access  Private
+export const changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) return fail(res, 400, 'Please provide current and new password');
+    if (!isValidPassword(newPassword)) {
+      return fail(res, 400, `New password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    }
+    if (currentPassword === newPassword) {
+      return fail(res, 400, 'New password must be different from the current password');
+    }
+
+    const user = await User.findById(req.user.id);
+    if (!user) return fail(res, 404, 'User not found');
+
+    const isMatch = await User.comparePassword(user, currentPassword);
+    if (!isMatch) return fail(res, 401, 'Current password is incorrect');
+
+    await User.update(user.id, { password: newPassword });
+
+    return res.status(200).json({ success: true, message: 'Password changed successfully' });
+  } catch (error) {
+    return sendError(res, error, 'Change password');
   }
 };
 
 // @desc    Get current logged in user
 // @route   GET /api/auth/me
 // @access  Private
-export const getMe = async (req, res) => {
-  try {
-    const user = await User.findById(req.user.id);
-
-    res.status(200).json({
-      success: true,
-      user,
-    });
-  } catch (error) {
-    console.error('Get me error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
-  }
-};
+export const getMe = async (req, res) => res.status(200).json({ success: true, user: req.user });
 
 // @desc    Logout user
 // @route   POST /api/auth/logout
 // @access  Private
 export const logout = async (req, res) => {
-  try {
-    res.cookie('token', 'none', {
-      expires: new Date(Date.now() + 10 * 1000),
-      httpOnly: true,
-    });
+  res.cookie('token', 'none', {
+    expires: new Date(Date.now() + 10 * 1000),
+    httpOnly: true,
+  });
 
-    res.status(200).json({
-      success: true,
-      message: 'Logged out successfully',
-    });
-  } catch (error) {
-    console.error('Logout error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
-  }
+  return res.status(200).json({ success: true, message: 'Logged out successfully' });
 };
 
 // @desc    Update user profile
@@ -295,37 +259,38 @@ export const logout = async (req, res) => {
 // @access  Private
 export const updateProfile = async (req, res) => {
   try {
-    const { name, phoneNumber, roomNumber, block } = req.body;
+    const { name, phoneNumber, roomNumber, block, hostelName } = req.body;
+    const changes = {};
 
-    const user = await User.findById(req.user.id);
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found',
-      });
+    if (name !== undefined) {
+      if (String(name).trim().length < 2) return fail(res, 400, 'Name must be at least 2 characters');
+      changes.name = String(name).trim();
     }
 
-    // Update fields
-    if (name) user.name = name;
-    if (phoneNumber) user.phoneNumber = phoneNumber;
-    if (user.role === 'student') {
-      if (roomNumber) user.roomNumber = roomNumber;
-      if (block) user.block = block;
+    if (phoneNumber !== undefined && phoneNumber !== '') {
+      if (!PHONE_REGEX.test(String(phoneNumber).replace(/\D/g, ''))) {
+        return fail(res, 400, 'Please enter a valid 10-digit phone number');
+      }
+      changes.phoneNumber = String(phoneNumber).trim();
     }
 
-    await user.save();
+    if (req.user.role === 'student') {
+      if (roomNumber) changes.roomNumber = String(roomNumber).trim();
+      if (block) changes.block = String(block).trim();
+      if (hostelName) {
+        if (!HOSTELS.includes(hostelName)) return fail(res, 400, 'Please select a valid hostel');
+        changes.hostelName = hostelName;
+      }
+    }
 
-    res.status(200).json({
+    const user = await User.update(req.user.id, changes);
+
+    return res.status(200).json({
       success: true,
       message: 'Profile updated successfully',
-      user,
+      user: User.toPublic(user),
     });
   } catch (error) {
-    console.error('Update profile error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Server error',
-    });
+    return sendError(res, error, 'Update profile');
   }
 };
