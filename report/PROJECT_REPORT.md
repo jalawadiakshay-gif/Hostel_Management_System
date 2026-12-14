@@ -210,7 +210,14 @@ The review on 14 December 2026 covered every backend and frontend source file. M
   - `FRONTEND_URL`
 - **Administrator email.** The administrator account now uses the address set in `ADMIN_EMAIL`, even when it is outside `@kletech.ac.in`. Students must still use college addresses.
 - **Email.** Gmail SMTP with an app password; a test message was delivered.
-- **Source control.** All changes were committed to `main` and pushed to GitHub (commit `3d6cd2b`). The production deployment was built from `main`.
+- **Cloudinary removed.** Removed the Cloudinary package, its configuration module, and its `CLOUDINARY_*` settings. Complaint photos are stored only in Firebase Storage, when `FIREBASE_STORAGE_BUCKET` is set. Complaints without photos work without it.
+- **Source control.** Every change is on `main` on GitHub, and each production deployment is built from `main`.
+
+| Commit | Change |
+| --- | --- |
+| `b1b3a65` | Removed Cloudinary; Firebase Storage is the only photo storage (live on Vercel) |
+| `3bfd6c6` | Added the Vercel deployment details to this report |
+| `3d6cd2b` | Firestore migration, defect fixes, new features, Vercel configuration |
 
 ## Testing and verification
 
@@ -241,7 +248,7 @@ All 13 automated API tests pass, the frontend production build succeeds, ESLint 
 - A verification code request for the admin account succeeded, and a request for an email not on the hostel list was correctly refused.
 - Gmail SMTP login succeeded and a test email was delivered.
 
-**Production checks on 15 December 2026** against https://hostel-management-system-kappa-five.vercel.app:
+**Production checks on 15 December 2026** against https://hostel-management-system-kappa-five.vercel.app. The first three were repeated after the latest deployment (`b1b3a65`), with the same results.
 
 | Check | Result |
 | --- | --- |
