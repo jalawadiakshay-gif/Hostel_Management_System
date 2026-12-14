@@ -28,6 +28,7 @@ const startServer = async () => {
     ? '✅ configured'
     : `❌ not configured${process.env.EMAIL_DEV_MODE === 'true' ? ' (EMAIL_DEV_MODE: codes print to this console)' : ''}`);
   console.log('  Photo storage:', isImageStorageConfigured() ? '✅ configured' : '⚠️  not configured (photo attachments disabled)');
+  console.log('  Daily summary job:', process.env.CRON_SECRET ? '✅ enabled (CRON_SECRET set)' : '⚠️  disabled (CRON_SECRET not set)');
   console.log('--------------------------------');
 
   await connectDB();

@@ -5,6 +5,7 @@ import {
   setPassword,
   login,
   logout,
+  logoutAll,
   getMe,
   updateProfile,
   forgotPassword,
@@ -22,10 +23,11 @@ router.post('/set-password', setPassword); // Set password after OTP verificatio
 router.post('/login', login); // Login with email & password
 router.post('/forgot-password', forgotPassword); // Email a password reset code
 router.post('/reset-password', resetPassword); // Reset password with the code
+router.post('/logout', logout); // Clear the session cookie (works even if the session has expired)
 
 // Protected routes
 router.get('/me', protect, getMe); // Get current user
-router.post('/logout', protect, logout); // Logout
+router.post('/logout-all', protect, logoutAll); // Sign out on every device
 router.put('/profile', protect, updateProfile); // Update profile
 router.put('/change-password', protect, changePassword); // Change password
 

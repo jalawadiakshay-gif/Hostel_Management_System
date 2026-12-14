@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { updateProfile, changePassword } from '../../services/api';
+import { useNavigate } from 'react-router-dom';
+import { updateProfile, changePassword, logoutAll } from '../../services/api';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { useAuth } from '../../context/AuthContext';
 import Navbar from '../Shared/Navbar';
 import { BLOCKS, HOSTEL_NAMES } from '../../utils/constants';
 
 const Profile = () => {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, login, logout } = useAuth();
+  const navigate = useNavigate();
+  const [signOutStatus, setSignOutStatus] = useState({ loading: false, error: '' });
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -37,10 +40,24 @@ const Profile = () => {
         currentPassword: passwordForm.currentPassword,
         newPassword: passwordForm.newPassword,
       });
+      // Other devices are signed out; keep this one signed in with the new session.
+      if (response.data.token) login(response.data.user, response.data.token);
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setPasswordStatus({ loading: false, error: '', success: response.data.message });
     } catch (err) {
       setPasswordStatus({ loading: false, error: getApiErrorMessage(err, 'Could not change the password'), success: '' });
+    }
+  };
+
+  const handleSignOutEverywhere = async () => {
+    if (!window.confirm('Sign out on every device, including this one?')) return;
+    setSignOutStatus({ loading: true, error: '' });
+    try {
+      await logoutAll();
+      logout();
+      navigate('/', { replace: true });
+    } catch (err) {
+      setSignOutStatus({ loading: false, error: getApiErrorMessage(err, 'Could not sign out other devices') });
     }
   };
 
@@ -385,7 +402,7 @@ const Profile = () => {
         {/* Change Password */}
         <form onSubmit={handlePasswordSubmit} className="mt-8 bg-white rounded-xl shadow-sm border border-gray-100 p-8">
           <h3 className="text-lg font-semibold text-gray-900">Change Password</h3>
-          <p className="text-sm text-gray-500 mt-1 mb-6">Use at least 6 characters. You stay logged in after changing it.</p>
+          <p className="text-sm text-gray-500 mt-1 mb-6">Use at least 6 characters. You stay logged in here; other devices are signed out.</p>
 
           {passwordStatus.error && (
             <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{passwordStatus.error}</div>
@@ -424,6 +441,25 @@ const Profile = () => {
             {passwordStatus.loading ? 'Updating…' : 'Update Password'}
           </button>
         </form>
+
+        {/* Sessions */}
+        <div className="mt-8 bg-white rounded-xl shadow-sm border border-gray-100 p-8">
+          <h3 className="text-lg font-semibold text-gray-900">Signed-in devices</h3>
+          <p className="text-sm text-gray-500 mt-1 mb-4">
+            Lost a phone or used a shared computer? Sign out everywhere, then log in again here.
+          </p>
+          {signOutStatus.error && (
+            <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{signOutStatus.error}</div>
+          )}
+          <button
+            type="button"
+            onClick={handleSignOutEverywhere}
+            disabled={signOutStatus.loading}
+            className="px-6 py-2.5 bg-white text-red-700 border border-red-200 rounded-lg font-medium hover:bg-red-50 transition-colors disabled:opacity-50"
+          >
+            {signOutStatus.loading ? 'Signing out…' : 'Sign out on all devices'}
+          </button>
+        </div>
       </div>
     </div>
   );

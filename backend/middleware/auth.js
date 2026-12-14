@@ -1,6 +1,9 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
+// How long a login lasts. Changing or resetting the password ends it sooner.
+const SESSION_DAYS = Number(process.env.SESSION_DAYS) > 0 ? Number(process.env.SESSION_DAYS) : 7;
+
 // Protect routes - verify JWT token
 export const protect = async (req, res, next) => {
   try {
@@ -40,16 +43,24 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    // Load the user from Firestore (secrets removed)
-    req.user = User.toPublic(await User.findById(decoded.id));
-
-    if (!req.user) {
+    const user = await User.findById(decoded.id);
+    if (!user) {
       return res.status(401).json({
         success: false,
         message: 'User not found. Please login again.',
       });
     }
 
+    // A password change or "sign out everywhere" raises tokenVersion, which
+    // ends every session issued before it.
+    if ((decoded.v || 0) !== (user.tokenVersion || 0)) {
+      return res.status(401).json({
+        success: false,
+        message: 'Your session has ended. Please login again.',
+      });
+    }
+
+    req.user = User.toPublic(user);
     return next();
   } catch (error) {
     console.error('Auth middleware error:', error);
@@ -92,22 +103,20 @@ export const checkVerified = (req, res, next) => {
   next();
 };
 
-// Generate JWT token
-export const generateToken = (userId) => {
-  return jwt.sign({ id: userId }, process.env.JWT_SECRET, {
-    expiresIn: '30d', // Token expires in 30 days
-  });
-};
+// Generate JWT token. `v` is the account's token version at login.
+export const generateToken = (user) => jwt.sign(
+  { id: user.id, v: user.tokenVersion || 0 },
+  process.env.JWT_SECRET,
+  { expiresIn: `${SESSION_DAYS}d` },
+);
 
 // Send token response (cookie + JSON)
 export const sendTokenResponse = (user, statusCode, res, message = 'Success') => {
-  // Create token
-  const token = generateToken(user.id);
+  const token = generateToken(user);
 
-  // Cookie options
   const options = {
-    expires: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
-    httpOnly: true, // Prevent XSS attacks
+    expires: new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000),
+    httpOnly: true, // not readable by page scripts
     secure: process.env.NODE_ENV === 'production', // HTTPS only in production
     sameSite: 'strict',
   };

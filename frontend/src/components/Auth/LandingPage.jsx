@@ -110,8 +110,8 @@ const LandingPage = () => {
                 </svg>
               </div>
               <div>
-                <h3 className="font-bold text-gray-900">Real-Time Tracking</h3>
-                <p className="text-xs text-gray-500">Get live status updates</p>
+                <h3 className="font-bold text-gray-900">Status Tracking</h3>
+                <p className="text-xs text-gray-500">Follow each step, with email updates</p>
               </div>
             </div>
           </div>
@@ -214,8 +214,8 @@ const LandingPage = () => {
       {/* Footer (Simplified) */}
       <footer className="bg-white border-t border-gray-100 py-6 mt-auto">
         <div className="max-w-7xl mx-auto px-4 text-center">
-          <p className="text-gray-400 text-xs">
-            © 2025 KLE Technological University. All rights reserved. | <a href="#" className="hover:text-kle-red">Contact Support</a>
+          <p className="text-gray-500 text-xs">
+            © {new Date().getFullYear()} KLE Technological University. All rights reserved. · Trouble signing in? Contact your hostel office.
           </p>
         </div>
       </footer>

@@ -28,7 +28,19 @@ const createTransporter = () => {
     port,
     secure: port === 465,
     auth: { user: EMAIL_USER, pass: EMAIL_PASS },
+    // Fail fast instead of holding a request open (serverless functions time out).
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
+};
+
+// Base address of the web app, for links in emails. On Vercel the production
+// domain is provided automatically; APP_URL overrides it.
+export const appUrl = () => {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  return (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
 };
 
 export const isEmailConfigured = () => {
@@ -66,6 +78,12 @@ const header = (title) => `
     <h1 style="font-size:20px;color:#b0100d;margin:12px 0 0">${title}</h1>
     <p style="font-size:14px;color:#666;margin:5px 0 0">Hostel Maintenance Portal</p>
   </div>
+`;
+
+const button = (href, label) => `
+  <p style="text-align:center;margin:28px 0">
+    <a href="${escapeHtml(href)}" style="background:#b0100d;color:#fff;text-decoration:none;padding:11px 22px;border-radius:6px;font-weight:bold;display:inline-block">${escapeHtml(label)}</a>
+  </p>
 `;
 
 const wrapEmail = (content) => `
@@ -115,6 +133,7 @@ export const sendStatusUpdateEmail = async (
   name = 'Student',
   complaintId = 'N/A',
   note = '',
+  link = '',
 ) => {
   if (!status) return { success: false, error: 'Status is required.' };
 
@@ -135,7 +154,7 @@ export const sendStatusUpdateEmail = async (
     to: email,
     subject: `[#${complaintId}] Complaint Status Update`,
     attachments: [...logoAttachment],
-    text: `Hello ${name}, complaint ${complaintId} (${complaintTitle}) is now ${status}.${note ? ` Note: ${note}` : ''} ${followUp}`,
+    text: `Hello ${name}, complaint ${complaintId} (${complaintTitle}) is now ${status}.${note ? ` Note: ${note}` : ''} ${followUp}${link ? ` View it at ${link}` : ''}`,
     html: wrapEmail(`
       ${header('Complaint Status Update')}
       <hr style="border:0;border-top:1px solid #eee;margin:20px 0" />
@@ -149,8 +168,60 @@ export const sendStatusUpdateEmail = async (
         ${note ? `<p><strong>Note from the hostel office:</strong> ${escapeHtml(note)}</p>` : ''}
       </div>
       <p style="font-size:14px;color:#666">${followUp}</p>
+      ${link ? button(link, 'View complaint') : ''}
     `),
   }, 'status update');
+};
+
+// A notice for the hostel office: a few labelled values, an optional list of
+// complaints, and a link to the portal. Used for alerts and the daily summary.
+export const sendNoticeEmail = async ({
+  to,
+  subject,
+  title,
+  intro,
+  details = [],
+  listHeading = '',
+  items = [],
+  link = '',
+  linkLabel = 'Open the portal',
+}) => {
+  const recipients = Array.isArray(to) ? to.filter(Boolean) : [to].filter(Boolean);
+  if (recipients.length === 0) return { success: false, error: 'No recipients.' };
+
+  const text = [
+    intro,
+    ...details.map(([label, value]) => `${label}: ${value}`),
+    ...(items.length ? [listHeading, ...items.map((item) => `- ${item}`)] : []),
+    link ? `Open the portal: ${link}` : '',
+  ].filter(Boolean).join('\n');
+
+  return sendEmail({
+    from: `"KLE Hostel Portal" <${process.env.EMAIL_FROM}>`,
+    to: recipients.join(', '),
+    subject,
+    attachments: [...logoAttachment],
+    text,
+    html: wrapEmail(`
+      ${header(escapeHtml(title))}
+      <hr style="border:0;border-top:1px solid #eee;margin:20px 0" />
+      <p>${escapeHtml(intro)}</p>
+      ${details.length ? `
+        <table style="width:100%;border-collapse:collapse;margin:20px 0">
+          ${details.map(([label, value]) => `
+            <tr>
+              <td style="padding:8px 10px;border-bottom:1px solid #eee;color:#666">${escapeHtml(label)}</td>
+              <td style="padding:8px 10px;border-bottom:1px solid #eee;font-weight:bold;text-align:right">${escapeHtml(value)}</td>
+            </tr>`).join('')}
+        </table>` : ''}
+      ${items.length ? `
+        <p style="margin-top:24px;font-weight:bold">${escapeHtml(listHeading)}</p>
+        <ul style="padding-left:20px;color:#333">
+          ${items.map((item) => `<li style="margin:6px 0">${escapeHtml(item)}</li>`).join('')}
+        </ul>` : ''}
+      ${link ? button(link, linkLabel) : ''}
+    `),
+  }, subject);
 };
 
 export default createTransporter;

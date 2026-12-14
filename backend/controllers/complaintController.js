@@ -2,16 +2,26 @@ import Complaint, { EMPTY_FEEDBACK } from '../models/Complaint.js';
 import Staff from '../models/Staff.js';
 import { uploadImage, deleteImage } from '../config/storage.js';
 import { deleteLocalFile } from '../middleware/upload.js';
-import { sendStatusUpdateEmail } from '../config/email.js';
+import { describeLocation, notifyAdmins, notifyStudent } from '../services/notifications.js';
 import { staffServesHostel } from '../utils/hostel.js';
 import { sendError, fail } from '../utils/http.js';
-import { CATEGORIES, PRIORITIES, STATUSES } from '../utils/constants.js';
+import {
+  CATEGORIES,
+  MAX_REOPENS,
+  PRIORITIES,
+  REOPEN_WINDOW_DAYS,
+  RESOLUTION_TARGET_HOURS,
+  STATUSES,
+} from '../utils/constants.js';
 
 const MAX_NOTE_LENGTH = 500;
+const MIN_REOPEN_REASON_LENGTH = 5;
+
+const cleanNote = (note) => (note ? String(note).trim().slice(0, MAX_NOTE_LENGTH) : '');
 
 const historyEntry = (status, note, by) => ({
   status,
-  note: note ? String(note).trim().slice(0, MAX_NOTE_LENGTH) : '',
+  note: cleanNote(note),
   by,
   at: new Date(),
 });
@@ -68,11 +78,27 @@ export const createComplaint = async (req, res) => {
       imageProvider: uploaded?.provider || null,
     });
     complaintSaved = true;
+    const populated = await Complaint.populate(complaint);
+
+    // High-priority problems reach the hostel office straight away.
+    if (priority === 'High') {
+      await notifyAdmins({
+        subject: `[High priority] ${complaint.complaintId}: ${title}`,
+        title: 'New high-priority complaint',
+        intro: `${req.user.name} reported a high-priority problem. Target: fix within ${RESOLUTION_TARGET_HOURS.High} hours.`,
+        details: [
+          ['Complaint', `${complaint.complaintId} - ${title}`],
+          ['Category', category],
+          ['Location', describeLocation(complaint)],
+          ['Description', description],
+        ],
+      });
+    }
 
     return res.status(201).json({
       success: true,
       message: 'Complaint registered successfully',
-      complaint: await Complaint.populate(complaint),
+      complaint: populated,
     });
   } catch (error) {
     if (uploaded && !complaintSaved) await deleteImage(uploaded);
@@ -82,27 +108,34 @@ export const createComplaint = async (req, res) => {
   }
 };
 
-// @desc    Get all complaints (students: their own, admin: all)
-// @route   GET /api/complaints
+const queryText = (value) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+
+// @desc    Get complaints (students: their own, admin: all, a page at a time)
+// @route   GET /api/complaints?status=&category=&hostel=&priority=&search=&limit=&cursor=
 // @access  Private
+// status may also be 'open' (Pending + In Progress) or 'overdue'. When more
+// history is available the response includes nextCursor; pass it as cursor.
 export const getComplaints = async (req, res) => {
   try {
-    const { status, category, hostel, priority, search } = req.query;
-    const requestedLimit = Number.parseInt(req.query.limit, 10);
-
-    const complaints = await Complaint.list({
+    const { complaints, nextCursor } = await Complaint.list({
       studentId: req.user.role === 'student' ? req.user.id : undefined,
-      status,
-      category,
-      hostel,
-      priority,
-      search,
-      limit: Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 1000) : undefined,
+      status: queryText(req.query.status),
+      category: queryText(req.query.category),
+      hostel: queryText(req.query.hostel),
+      priority: queryText(req.query.priority),
+      search: queryText(req.query.search)?.slice(0, 100),
+      limit: req.query.limit,
+      cursor: queryText(req.query.cursor),
     });
 
     const populated = await Complaint.populate(complaints);
 
-    return res.status(200).json({ success: true, count: populated.length, complaints: populated });
+    return res.status(200).json({
+      success: true,
+      count: populated.length,
+      complaints: populated,
+      nextCursor,
+    });
   } catch (error) {
     return sendError(res, error, 'Get complaints');
   }
@@ -147,21 +180,14 @@ export const updateComplaintStatus = async (req, res) => {
     } else {
       changes.resolvedAt = null;
       changes.feedback = EMPTY_FEEDBACK;
+      // Moving a resolved complaint back to work starts a new deadline.
+      if (complaint.status === 'Resolved') Object.assign(changes, Complaint.openPeriod(complaint.priority));
     }
 
     const updated = await Complaint.populate(await Complaint.update(complaint.id, changes));
 
     // Notify the student; a mail failure must not undo the status change.
-    if (updated.student?.email) {
-      await sendStatusUpdateEmail(
-        updated.student.email,
-        updated.title,
-        status,
-        updated.student.name,
-        updated.complaintId,
-        note ? String(note).trim().slice(0, MAX_NOTE_LENGTH) : '',
-      );
-    }
+    await notifyStudent(updated, status, cleanNote(note));
 
     return res.status(200).json({
       success: true,
@@ -191,24 +217,116 @@ export const assignComplaint = async (req, res) => {
       return fail(res, 400, 'This staff member is not assigned to the complaint hostel');
     }
 
-    const updated = await Complaint.update(complaint.id, {
+    const assignmentNote = `Assigned to ${staff.name} (${staff.role})`;
+    const updated = await Complaint.populate(await Complaint.update(complaint.id, {
       assignedToId: staff.id,
       status: 'In Progress',
       resolvedAt: null,
       feedback: EMPTY_FEEDBACK,
+      ...(complaint.status === 'Resolved' ? Complaint.openPeriod(complaint.priority) : {}),
       history: [
         ...(complaint.history || []),
-        historyEntry('In Progress', `Assigned to ${staff.name} (${staff.role})`, req.user.name || 'Admin'),
+        historyEntry('In Progress', assignmentNote, req.user.name || 'Admin'),
+      ],
+    }));
+
+    // Tell the student who is coming; a mail failure must not undo the assignment.
+    await notifyStudent(updated, 'In Progress', `${assignmentNote}.`);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Complaint assigned successfully',
+      complaint: updated,
+    });
+  } catch (error) {
+    return sendError(res, error, 'Assign complaint');
+  }
+};
+
+// @desc    Change a complaint's priority (triage); the deadline moves with it
+// @route   PUT /api/complaints/:id/priority
+// @access  Private (Admin)
+export const updateComplaintPriority = async (req, res) => {
+  try {
+    const { priority } = req.body;
+    if (!PRIORITIES.includes(priority)) return fail(res, 400, 'Please select a valid priority');
+
+    const complaint = await Complaint.findById(req.params.id);
+    if (!complaint) return fail(res, 404, 'Complaint not found');
+    if (complaint.priority === priority) return fail(res, 400, `Priority is already ${priority}`);
+
+    const openedAt = complaint.openedAt || complaint.createdAt;
+    const updated = await Complaint.update(complaint.id, {
+      priority,
+      dueAt: new Date(Complaint.dueAtOf({ openedAt, priority })),
+      history: [
+        ...(complaint.history || []),
+        historyEntry(complaint.status, `Priority changed from ${complaint.priority} to ${priority}`, req.user.name || 'Admin'),
       ],
     });
 
     return res.status(200).json({
       success: true,
-      message: 'Complaint assigned successfully',
+      message: `Priority changed to ${priority}`,
       complaint: await Complaint.populate(updated),
     });
   } catch (error) {
-    return sendError(res, error, 'Assign complaint');
+    return sendError(res, error, 'Update priority');
+  }
+};
+
+// @desc    Reopen a resolved complaint when the problem is back
+// @route   PUT /api/complaints/:id/reopen
+// @access  Private (Student)
+export const reopenComplaint = async (req, res) => {
+  try {
+    const reason = cleanNote(req.body.reason);
+    if (reason.length < MIN_REOPEN_REASON_LENGTH) {
+      return fail(res, 400, 'Please describe what is still wrong (at least 5 characters)');
+    }
+
+    const complaint = await Complaint.findById(req.params.id);
+    if (!complaint) return fail(res, 404, 'Complaint not found');
+    if (complaint.studentId !== req.user.id) return fail(res, 403, 'Not authorized to reopen this complaint');
+    if (complaint.status !== 'Resolved') return fail(res, 400, 'Only resolved complaints can be reopened');
+    if ((complaint.reopenCount || 0) >= MAX_REOPENS) {
+      return fail(res, 400, `This complaint has already been reopened ${MAX_REOPENS} times. Please raise a new complaint.`);
+    }
+    if (!Complaint.canReopen(complaint)) {
+      return fail(res, 400, `Complaints can be reopened within ${REOPEN_WINDOW_DAYS} days of being resolved. Please raise a new complaint.`);
+    }
+
+    const updated = await Complaint.populate(await Complaint.update(complaint.id, {
+      status: 'Pending',
+      resolvedAt: null,
+      feedback: EMPTY_FEEDBACK,
+      reopenCount: (complaint.reopenCount || 0) + 1,
+      ...Complaint.openPeriod(complaint.priority),
+      history: [
+        ...(complaint.history || []),
+        historyEntry('Pending', `Reopened by the student: ${reason}`, req.user.name || 'Student'),
+      ],
+    }));
+
+    await notifyAdmins({
+      subject: `[Reopened] ${updated.complaintId}: ${updated.title}`,
+      title: 'Complaint reopened',
+      intro: `${req.user.name} says the problem is not fixed.`,
+      details: [
+        ['Complaint', `${updated.complaintId} - ${updated.title}`],
+        ['Location', describeLocation(updated)],
+        ['Reason', reason],
+        ['Previously assigned to', updated.assignedTo ? `${updated.assignedTo.name} (${updated.assignedTo.role})` : 'Nobody'],
+      ],
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Complaint reopened. The hostel office has been notified.',
+      complaint: updated,
+    });
+  } catch (error) {
+    return sendError(res, error, 'Reopen complaint');
   }
 };
 
@@ -296,10 +414,10 @@ export const submitFeedback = async (req, res) => {
 // @access  Private
 export const getComplaintStats = async (req, res) => {
   try {
-    const complaints = await Complaint.list({
-      studentId: req.user.role === 'student' ? req.user.id : undefined,
-    });
-    return res.status(200).json({ success: true, stats: Complaint.statusCounts(complaints) });
+    const stats = req.user.role === 'student'
+      ? Complaint.statusCounts((await Complaint.list({ studentId: req.user.id })).complaints)
+      : await Complaint.countByStatus();
+    return res.status(200).json({ success: true, stats });
   } catch (error) {
     return sendError(res, error, 'Get stats');
   }

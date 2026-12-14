@@ -2,20 +2,23 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { getDashboardStats } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { getApiErrorMessage } from '../../utils/apiError';
 import Navbar from '../Shared/Navbar';
+import TrendChart from './TrendChart';
 
 const AdminDashboard = () => {
   const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState('');
 
   const fetchStats = async () => {
     try {
       const response = await getDashboardStats();
       setStats(response.data.stats);
-    } catch (error) {
-      console.error('Error fetching stats:', error);
+      setError('');
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not load the dashboard.'));
     } finally {
       setLoading(false);
     }
@@ -77,6 +80,17 @@ const AdminDashboard = () => {
       ),
       bgColor: 'bg-green-50',
     },
+    {
+      title: 'Overdue',
+      value: stats?.overdue || 0,
+      to: '/admin/complaints?status=overdue',
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v3.75m0 3.75h.008M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+        </svg>
+      ),
+      bgColor: 'bg-red-50',
+    },
   ];
 
   return (
@@ -94,13 +108,14 @@ const AdminDashboard = () => {
           </p>
         </div>
 
+        {error && (
+          <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{error}</div>
+        )}
+
         {/* Complaint Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {complaintCards.map((card, index) => (
-            <div
-              key={index}
-              className="bg-white rounded-lg shadow-sm p-6 border border-gray-100"
-            >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
+          {complaintCards.map((card) => {
+            const body = (
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600 mb-1">{card.title}</p>
@@ -110,14 +125,66 @@ const AdminDashboard = () => {
                   {card.icon}
                 </div>
               </div>
-            </div>
-          ))}
+            );
+            return card.to ? (
+              <Link
+                key={card.title}
+                to={card.to}
+                className="bg-white rounded-lg shadow-sm p-6 border border-gray-100 hover:border-red-200 transition-colors"
+              >
+                {body}
+              </Link>
+            ) : (
+              <div key={card.title} className="bg-white rounded-lg shadow-sm p-6 border border-gray-100">
+                {body}
+              </div>
+            );
+          })}
         </div>
 
         {/* Two Column Layout */}
         <div className="grid lg:grid-cols-3 gap-8">
-          {/* Left Column - Recent Complaints & Categories */}
+          {/* Left Column - Trend, attention list, recent complaints & categories */}
           <div className="lg:col-span-2 space-y-6">
+            {/* Last 30 days */}
+            <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6">
+              <h2 className="text-lg font-bold text-gray-900 mb-1">Last 30 days</h2>
+              <TrendChart trend={stats?.trend || []} />
+            </div>
+
+            {/* Overdue complaints */}
+            {stats?.overdueComplaints?.length > 0 && (
+              <div className="bg-white rounded-lg shadow-sm border border-red-100 overflow-hidden">
+                <div className="p-6 border-b border-red-100 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold text-gray-900">Needs attention</h2>
+                    <p className="text-sm text-gray-500">Open complaints past their target time, most overdue first</p>
+                  </div>
+                  <Link to="/admin/complaints?status=overdue" className="text-kle-red hover:text-red-700 text-sm font-medium">
+                    All overdue ({stats.overdue}) →
+                  </Link>
+                </div>
+                <ul className="divide-y divide-gray-100">
+                  {stats.overdueComplaints.map((complaint) => (
+                    <li key={complaint._id} className="px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div className="min-w-0">
+                        <p className="font-medium text-gray-900 truncate">
+                          <span className="font-mono text-gray-500 mr-2">#{complaint.complaintId}</span>
+                          {complaint.title}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          {complaint.hostelName}, Block {complaint.block}, Room {complaint.roomNumber} · {complaint.priority} priority · {complaint.status}
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold text-red-700 whitespace-nowrap">
+                        Due {new Date(complaint.dueAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* Recent Complaints */}
             <div className="bg-white rounded-lg shadow-sm border border-gray-100 overflow-hidden">
               <div className="p-6 border-b border-gray-100 flex items-center justify-between">
@@ -259,7 +326,7 @@ const AdminDashboard = () => {
                   <span className="text-2xl font-bold">{stats?.staff?.available || 0}</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-gray-700 pt-4">
-                  <span className="text-gray-300 text-sm">Avg. resolution time</span>
+                  <span className="text-gray-300 text-sm">Avg. resolution (30 days)</span>
                   <span className="text-2xl font-bold">
                     {stats?.averageResolutionDays ? `${stats.averageResolutionDays} d` : '—'}
                   </span>

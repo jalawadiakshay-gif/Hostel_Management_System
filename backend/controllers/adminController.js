@@ -3,54 +3,96 @@ import Category from '../models/Category.js';
 import User from '../models/User.js';
 import Staff from '../models/Staff.js';
 import { sendError, fail } from '../utils/http.js';
-import { toMillis, byNewest } from '../utils/firestore.js';
-import { HOSTELS, PHONE_REGEX } from '../utils/constants.js';
+import { toMillis } from '../utils/firestore.js';
+import { DAY_MS, PHONE_REGEX } from '../utils/constants.js';
 
-const DAY_MS = 1000 * 60 * 60 * 24;
 const MAX_BULK_STUDENTS = 500;
+const TREND_DAYS = 30;
+// Days are counted in the hostel's time zone, not the server's (UTC on Vercel).
+const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Kolkata';
 
-const averageResolutionDays = (complaints) => {
-  const resolved = complaints.filter((c) => c.status === 'Resolved' && c.resolvedAt && c.createdAt);
-  if (resolved.length === 0) return 0;
-  const total = resolved.reduce((sum, c) => sum + (toMillis(c.resolvedAt) - toMillis(c.createdAt)), 0);
-  return Math.round((total / resolved.length / DAY_MS) * 10) / 10;
+const dayKey = (date) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: APP_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date(date));
+
+// Complaints raised and resolved per day over the last `days` days, oldest first.
+const dailyTrend = (raised, resolved, days, now = Date.now()) => {
+  const trend = Array.from({ length: days }, (_, index) => ({
+    date: dayKey(now - (days - 1 - index) * DAY_MS),
+    raised: 0,
+    resolved: 0,
+  }));
+  const byDate = new Map(trend.map((day) => [day.date, day]));
+  raised.forEach((c) => { const day = byDate.get(dayKey(c.createdAt)); if (day) day.raised += 1; });
+  resolved.forEach((c) => { const day = byDate.get(dayKey(c.resolvedAt)); if (day) day.resolved += 1; });
+  return trend;
 };
 
-const feedbackSummary = (complaints) => {
-  const rated = complaints.filter(Complaint.hasFeedback);
-  const average = rated.length ? rated.reduce((sum, c) => sum + c.feedback.rating, 0) / rated.length : 0;
-  return { count: rated.length, averageRating: average };
+// Complaints raised and resolved in the last TREND_DAYS days. Each query reads
+// only that window, so the cost does not grow with the age of the system.
+const recentActivity = async (now = Date.now()) => {
+  const since = new Date(now - TREND_DAYS * DAY_MS);
+  const [raised, resolved] = await Promise.all([
+    Complaint.listSince('createdAt', since),
+    Complaint.listSince('resolvedAt', since),
+  ]);
+  const resolvedNow = resolved.filter((c) => c.status === 'Resolved');
+  return {
+    raised,
+    resolved: resolvedNow,
+    trend: dailyTrend(raised, resolvedNow, TREND_DAYS, now),
+    averageResolutionDays: Complaint.averageResolutionDays(resolvedNow),
+  };
 };
+
+const mostOverdueFirst = (a, b) => Complaint.dueAtOf(a) - Complaint.dueAtOf(b);
 
 // @desc    Get admin dashboard statistics
 // @route   GET /api/admin/dashboard
 // @access  Private (Admin)
+// Totals come from aggregation queries (about one read each); only the open
+// backlog, the last 30 days and five recent complaints are read in full.
 export const getDashboardStats = async (req, res) => {
   try {
-    const [complaints, totalStudents, totalStaff, availableStaff] = await Promise.all([
-      Complaint.list(),
+    const now = Date.now();
+    const [
+      complaints, categories, hostels, totalStudents, totalStaff, availableStaff,
+      feedback, open, recent, activity,
+    ] = await Promise.all([
+      Complaint.countByStatus(),
+      Complaint.categoryCounts(),
+      Complaint.hostelCounts(),
       User.countByRole('student'),
       Staff.count(),
       Staff.count({ isAvailable: true }),
+      Complaint.feedbackSummary(),
+      Complaint.listOpen(),
+      Complaint.listRecent(5),
+      recentActivity(now),
     ]);
 
-    const hostelCounts = HOSTELS.map((hostel) => ({
-      _id: hostel,
-      count: complaints.filter((c) => c.hostelName === hostel).length,
-    }));
+    const overdue = open.filter((c) => Complaint.isOverdue(c, now)).sort(mostOverdueFirst);
+    const [recentComplaints, overdueComplaints] = await Promise.all([
+      Complaint.populate(recent),
+      Complaint.populate(overdue.slice(0, 5)),
+    ]);
 
     return res.status(200).json({
       success: true,
       stats: {
-        complaints: Complaint.statusCounts(complaints),
-        categories: Complaint.categoryCounts(complaints),
-        hostels: hostelCounts,
+        complaints,
+        categories,
+        hostels,
         students: totalStudents,
         staff: { total: totalStaff, available: availableStaff },
-        feedback: feedbackSummary(complaints),
-        averageResolutionDays: averageResolutionDays(complaints),
-        highPriorityOpen: complaints.filter((c) => c.priority === 'High' && c.status !== 'Resolved').length,
-        recentComplaints: await Complaint.populate(complaints.slice(0, 5)),
+        feedback,
+        averageResolutionDays: activity.averageResolutionDays,
+        highPriorityOpen: open.filter((c) => c.priority === 'High').length,
+        overdue: overdue.length,
+        overdueComplaints,
+        recentComplaints,
+        trend: activity.trend,
+        last30Days: { raised: activity.raised.length, resolved: activity.resolved.length },
       },
     });
   } catch (error) {
@@ -61,11 +103,13 @@ export const getDashboardStats = async (req, res) => {
 // @desc    Get all categories with complaint counts
 // @route   GET /api/admin/categories
 // @access  Private (Admin)
+const countsByCategory = async () => Object.fromEntries(
+  (await Complaint.categoryCounts()).map((entry) => [entry._id, entry.count]),
+);
+
 export const getCategories = async (req, res) => {
   try {
-    const counts = Object.fromEntries(
-      Complaint.categoryCounts(await Complaint.list()).map((entry) => [entry._id, entry.count]),
-    );
+    const counts = await countsByCategory();
     const categories = await Category.getAllWithCounts(counts);
     return res.status(200).json({ success: true, count: categories.length, categories });
   } catch (error) {
@@ -79,9 +123,7 @@ export const getCategories = async (req, res) => {
 export const initializeCategories = async (req, res) => {
   try {
     const created = await Category.initializeCategories();
-    const counts = Object.fromEntries(
-      Complaint.categoryCounts(await Complaint.list()).map((entry) => [entry._id, entry.count]),
-    );
+    const counts = await countsByCategory();
     const categories = await Category.getAllWithCounts(counts);
     return res.status(200).json({
       success: true,
@@ -93,13 +135,12 @@ export const initializeCategories = async (req, res) => {
   }
 };
 
-// @desc    Get all feedback
+// @desc    Get feedback (the 500 most recent ratings)
 // @route   GET /api/admin/feedback
 // @access  Private (Admin)
 export const getAllFeedback = async (req, res) => {
   try {
-    const rated = (await Complaint.list())
-      .filter(Complaint.hasFeedback)
+    const rated = (await Complaint.listRated(500))
       .sort((a, b) => toMillis(b.feedback.submittedAt) - toMillis(a.feedback.submittedAt));
     const populated = await Complaint.populate(rated);
 
@@ -120,18 +161,18 @@ export const getAllFeedback = async (req, res) => {
   }
 };
 
-// @desc    Get all students, with complaint counts
+// @desc    Get all students, with their open complaint counts
 // @route   GET /api/admin/students
 // @access  Private (Admin)
 export const getAllStudents = async (req, res) => {
   try {
-    const [students, complaints] = await Promise.all([User.listByRole('student'), Complaint.list()]);
+    const [students, open] = await Promise.all([User.listByRole('student'), Complaint.listOpen()]);
     const counts = {};
-    complaints.forEach((c) => { counts[c.studentId] = (counts[c.studentId] || 0) + 1; });
+    open.forEach((c) => { counts[c.studentId] = (counts[c.studentId] || 0) + 1; });
 
     const result = students.map((student) => ({
       ...User.toPublic(student),
-      complaintCount: counts[student.id] || 0,
+      openComplaintCount: counts[student.id] || 0,
     }));
 
     return res.status(200).json({ success: true, count: result.length, students: result });
@@ -263,38 +304,22 @@ export const deleteStudent = async (req, res) => {
 // @access  Private (Admin)
 export const getAnalytics = async (req, res) => {
   try {
-    const complaints = await Complaint.list();
-    const since = Date.now() - 30 * DAY_MS;
-
-    // [{ _id: { date, status }, count }] — same shape as the former aggregation.
-    const trendMap = {};
-    complaints
-      .filter((c) => toMillis(c.createdAt) >= since)
-      .forEach((c) => {
-        const date = new Date(c.createdAt).toISOString().slice(0, 10);
-        const key = `${date}|${c.status}`;
-        trendMap[key] = (trendMap[key] || 0) + 1;
-      });
-    const trend = Object.entries(trendMap)
-      .map(([key, count]) => {
-        const [date, status] = key.split('|');
-        return { _id: { date, status }, count };
-      })
-      .sort((a, b) => a._id.date.localeCompare(b._id.date));
-
-    const priorityCounts = {};
-    complaints.forEach((c) => { priorityCounts[c.priority] = (priorityCounts[c.priority] || 0) + 1; });
+    const now = Date.now();
+    const [activity, priority, open] = await Promise.all([
+      recentActivity(now),
+      Complaint.priorityCounts(),
+      Complaint.listOpen(),
+    ]);
 
     return res.status(200).json({
       success: true,
       analytics: {
-        trend,
-        averageResolutionDays: averageResolutionDays(complaints),
-        priority: Object.entries(priorityCounts).map(([name, count]) => ({ _id: name, count })),
-        oldestOpen: complaints
-          .filter((c) => c.status !== 'Resolved')
-          .sort(byNewest())
-          .reverse()
+        trend: activity.trend,
+        averageResolutionDays: activity.averageResolutionDays,
+        priority,
+        overdue: open.filter((c) => Complaint.isOverdue(c, now)).length,
+        oldestOpen: open
+          .sort((a, b) => toMillis(a.createdAt) - toMillis(b.createdAt))
           .slice(0, 5)
           .map(({ id, complaintId, title, createdAt, status }) => ({ id, complaintId, title, createdAt, status })),
       },

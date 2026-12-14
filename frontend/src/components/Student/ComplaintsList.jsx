@@ -209,6 +209,11 @@ const ComplaintsList = () => {
                         }`}>
                         {complaint.status}
                       </span>
+                      {complaint.isOverdue && (
+                        <span className="px-2.5 py-0.5 rounded text-xs font-medium uppercase tracking-wide border bg-red-50 text-red-700 border-red-200">
+                          Overdue
+                        </span>
+                      )}
                     </div>
 
                     {/* Description */}

@@ -1,5 +1,13 @@
 import { useState, useEffect } from 'react';
-import { getComplaints, updateComplaintStatus, assignComplaint, deleteComplaint, getAllStaff } from '../../services/api';
+import { useSearchParams } from 'react-router-dom';
+import {
+  getComplaints,
+  updateComplaintStatus,
+  updateComplaintPriority,
+  assignComplaint,
+  deleteComplaint,
+  getAllStaff,
+} from '../../services/api';
 import Navbar from '../Shared/Navbar';
 import { CATEGORIES, HOSTEL_NAMES, PRIORITIES } from '../../utils/constants';
 import { getApiErrorMessage } from '../../utils/apiError';
@@ -18,13 +26,16 @@ const csvCell = (value) => {
 };
 
 const exportComplaintsCsv = (complaints) => {
-  const header = ['Complaint ID', 'Title', 'Category', 'Priority', 'Status', 'Hostel', 'Block', 'Room',
-    'Student', 'Student Email', 'Assigned To', 'Created', 'Resolved', 'Rating', 'Feedback'];
+  const header = ['Complaint ID', 'Title', 'Category', 'Priority', 'Status', 'Overdue', 'Hostel', 'Block', 'Room',
+    'Student', 'Student Email', 'Assigned To', 'Created', 'Target Fix By', 'Resolved', 'Times Reopened', 'Rating', 'Feedback'];
   const rows = complaints.map((c) => [
-    c.complaintId, c.title, c.category, c.priority, c.status, c.hostelName, c.block, c.roomNumber,
+    c.complaintId, c.title, c.category, c.priority, c.status, c.isOverdue ? 'Yes' : 'No',
+    c.hostelName, c.block, c.roomNumber,
     c.student?.name, c.student?.email, c.assignedTo?.name,
     c.createdAt ? new Date(c.createdAt).toLocaleString() : '',
+    c.status !== 'Resolved' && c.dueAt ? new Date(c.dueAt).toLocaleString() : '',
     c.resolvedAt ? new Date(c.resolvedAt).toLocaleString() : '',
+    c.reopenCount || 0,
     c.feedback?.rating ?? '', c.feedback?.comment ?? '',
   ]);
   const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
@@ -38,11 +49,30 @@ const exportComplaintsCsv = (complaints) => {
 
 const normalizeHostel = (name) => String(name || '').trim().replace(/\s+hostel$/i, '').toLowerCase();
 
+// The default view is the work queue (open complaints). Resolved and All show
+// history a page at a time, newest first.
+const STATUS_FILTERS = [
+  ['open', 'Open'],
+  ['overdue', 'Overdue'],
+  ['Pending', 'Pending'],
+  ['In Progress', 'In Progress'],
+  ['Resolved', 'Resolved'],
+  ['all', 'All'],
+];
+const PAGE_SIZE = 100;
+
 const AdminComplaints = () => {
   const [complaints, setComplaints] = useState([]);
   const [staff, setStaff] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('all');
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [searchParams] = useSearchParams();
+  const [filter, setFilter] = useState(() => {
+    const requested = searchParams.get('status');
+    return STATUS_FILTERS.some(([value]) => value === requested) ? requested : 'open';
+  });
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [hostelFilter, setHostelFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
@@ -56,34 +86,55 @@ const AdminComplaints = () => {
   ));
 
 
+  const buildParams = () => {
+    const params = { limit: PAGE_SIZE };
+    if (filter !== 'all') params.status = filter;
+    if (categoryFilter !== 'all') params.category = categoryFilter;
+    if (hostelFilter !== 'all') params.hostel = hostelFilter;
+    if (priorityFilter !== 'all') params.priority = priorityFilter;
+    if (search.trim()) params.search = search.trim();
+    return params;
+  };
+
   const fetchData = async () => {
     setLoading(true);
     try {
-      const params = {};
-      if (filter !== 'all') params.status = filter;
-      if (categoryFilter !== 'all') params.category = categoryFilter;
-      if (hostelFilter !== 'all') params.hostel = hostelFilter;
-      if (priorityFilter !== 'all') params.priority = priorityFilter;
-      if (search) params.search = search;
-
-      const [complaintsRes, staffRes] = await Promise.all([
-        getComplaints(params),
-        getAllStaff()
-      ]);
-
-      setComplaints(complaintsRes.data.complaints);
-      setStaff(staffRes.data.staff);
+      const response = await getComplaints(buildParams());
+      setComplaints(response.data.complaints);
+      setNextCursor(response.data.nextCursor || null);
+      setLoadError('');
     } catch (error) {
-      console.error('Error fetching data:', error);
+      setLoadError(getApiErrorMessage(error, 'Could not load complaints.'));
     } finally {
       setLoading(false);
     }
   };
 
+  const loadMore = async () => {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    try {
+      const response = await getComplaints({ ...buildParams(), cursor: nextCursor });
+      setComplaints((current) => [...current, ...response.data.complaints]);
+      setNextCursor(response.data.nextCursor || null);
+    } catch (error) {
+      setLoadError(getApiErrorMessage(error, 'Could not load more complaints.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  // Staff are loaded once, for the assign dialog.
+  useEffect(() => {
+    getAllStaff()
+      .then((response) => setStaff(response.data.staff))
+      .catch((error) => setLoadError(getApiErrorMessage(error, 'Could not load staff.')));
+  }, []);
+
   useEffect(() => {
     const timeoutId = setTimeout(() => {
       fetchData();
-    }, 500); // Debounce search
+    }, 400); // Debounce search
 
     return () => clearTimeout(timeoutId);
   }, [filter, categoryFilter, hostelFilter, priorityFilter, search]);
@@ -99,6 +150,19 @@ const AdminComplaints = () => {
     } catch (error) {
       console.error('Error updating status:', error);
       alert(getApiErrorMessage(error, 'Failed to update status'));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handlePriorityChange = async (complaint, priority) => {
+    if (priority === complaint.priority) return;
+    setActionLoading(true);
+    try {
+      await updateComplaintPriority(complaint._id, priority);
+      await fetchData();
+    } catch (error) {
+      alert(getApiErrorMessage(error, 'Failed to change priority'));
     } finally {
       setActionLoading(false);
     }
@@ -173,10 +237,18 @@ const AdminComplaints = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-kle-red focus:border-kle-red sm:text-sm transition duration-150 ease-in-out"
-              placeholder="Search by Complaint ID (CMP-XXXXXX), title, or description..."
+              placeholder="Search by Complaint ID (CMP-XXXXXXXX), title, or description..."
             />
           </div>
+          <p className="mt-2 text-xs text-gray-500">
+            A full complaint ID is looked up across all complaints. Words are matched in the list below
+            {filter === 'Resolved' || filter === 'all' ? ' (load more to search older complaints)' : ''}.
+          </p>
         </div>
+
+        {loadError && (
+          <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{loadError}</div>
+        )}
 
         {/* Filters */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6 mb-6">
@@ -186,16 +258,17 @@ const AdminComplaints = () => {
                 Filter by Status
               </label>
               <div className="flex flex-wrap gap-2">
-                {['all', 'Pending', 'In Progress', 'Resolved'].map((status) => (
+                {STATUS_FILTERS.map(([value, label]) => (
                   <button
-                    key={status}
-                    onClick={() => setFilter(status)}
-                    className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${filter === status
-                      ? 'bg-gray-800 text-white'
+                    key={value}
+                    onClick={() => setFilter(value)}
+                    aria-pressed={filter === value}
+                    className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${filter === value
+                      ? (value === 'overdue' ? 'bg-red-700 text-white' : 'bg-gray-800 text-white')
                       : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                       }`}
                   >
-                    {status === 'all' ? 'All' : status}
+                    {label}
                   </button>
                 ))}
               </div>
@@ -280,8 +353,12 @@ const AdminComplaints = () => {
             <svg xmlns="http://www.w3.org/2000/svg" className="h-16 w-16 text-gray-300 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            <h3 className="text-xl font-semibold text-gray-900 mb-2">No complaints found</h3>
-            <p className="text-gray-600">Try adjusting your filters</p>
+            <h3 className="text-xl font-semibold text-gray-900 mb-2">
+              {filter === 'open' ? 'No open complaints' : filter === 'overdue' ? 'Nothing is overdue' : 'No complaints found'}
+            </h3>
+            <p className="text-gray-600">
+              {filter === 'open' || filter === 'overdue' ? 'Everything reported has been handled.' : 'Try adjusting your filters'}
+            </p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -307,6 +384,16 @@ const AdminComplaints = () => {
                       {complaint.priority && (
                         <span className={`px-2.5 py-0.5 rounded text-xs font-medium border ${PRIORITY_STYLES[complaint.priority] || PRIORITY_STYLES.Low}`}>
                           {complaint.priority} priority
+                        </span>
+                      )}
+                      {complaint.isOverdue && (
+                        <span className="px-2.5 py-0.5 rounded text-xs font-semibold uppercase tracking-wide border bg-red-600 text-white border-red-700">
+                          Overdue
+                        </span>
+                      )}
+                      {complaint.reopenCount > 0 && (
+                        <span className="px-2.5 py-0.5 rounded text-xs font-medium border bg-amber-50 text-amber-800 border-amber-200">
+                          Reopened{complaint.reopenCount > 1 ? ` ×${complaint.reopenCount}` : ''}
                         </span>
                       )}
                     </div>
@@ -345,6 +432,11 @@ const AdminComplaints = () => {
                         </svg>
                         {new Date(complaint.createdAt).toLocaleDateString()}
                       </span>
+                      {complaint.status !== 'Resolved' && complaint.dueAt && (
+                        <span className={`flex items-center ${complaint.isOverdue ? 'text-red-700 font-semibold' : ''}`}>
+                          Target fix by {new Date(complaint.dueAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                        </span>
+                      )}
                     </div>
 
                     {complaint.assignedTo && (
@@ -409,6 +501,20 @@ const AdminComplaints = () => {
                     {complaint.assignedTo ? 'Reassign Staff' : 'Assign Staff'}
                   </button>
 
+                  {/* Priority (triage) */}
+                  <label className="flex items-center gap-2 text-sm text-gray-600">
+                    <span className="sr-only sm:not-sr-only">Priority</span>
+                    <select
+                      value={complaint.priority}
+                      onChange={(e) => handlePriorityChange(complaint, e.target.value)}
+                      disabled={actionLoading}
+                      aria-label={`Priority of ${complaint.complaintId}`}
+                      className="px-2 py-1.5 rounded-md border border-gray-300 text-sm disabled:opacity-50"
+                    >
+                      {PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                    </select>
+                  </label>
+
                   {/* Delete Button */}
                   <button
                     onClick={() => handleDelete(complaint._id)}
@@ -420,6 +526,19 @@ const AdminComplaints = () => {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* More history (Resolved and All are paged; filters apply to each page) */}
+        {!loading && nextCursor && (
+          <div className="text-center pt-6">
+            <button
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="px-5 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-md text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+            >
+              {loadingMore ? 'Loading…' : 'Load older complaints'}
+            </button>
           </div>
         )}
 

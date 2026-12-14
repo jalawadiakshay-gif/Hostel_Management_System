@@ -1,39 +1,47 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
-
-// Auth Components
-import AdminRegister from './components/Auth/AdminRegister';
 import LandingPage from './components/Auth/LandingPage';
-import StudentRegister from './components/Auth/StudentRegister';
-import Login from './components/Auth/Login';
-import OTPVerification from './components/Auth/OTPVerification';
-import SetPassword from './components/Auth/SetPassword';
-import ForgotPassword from './components/Auth/ForgotPassword';
-
-
-// Student Components
-import StudentDashboard from './components/Student/StudentDashboard';
-import RaiseComplaint from './components/Student/RaiseComplaint';
-import ComplaintsList from './components/Student/ComplaintsList';
-import ComplaintDetails from './components/Student/ComplaintDetails';
-import StaffPage from './components/Student/StaffPage';
-import Comments from './components/Student/Comments';
-import Profile from './components/Student/Profile';
-
-// Admin Components
-import AdminDashboard from './components/Admin/AdminDashboard';
-import AdminComplaints from './components/Admin/AdminComplaints';
-import ManageStaff from './components/Admin/ManageStaff';
-import Categories from './components/Admin/Categories';
-import ViewFeedback from './components/Admin/ViewFeedback';
-import ManageStudents from './components/Admin/ManageStudents';
-
-// Shared Components
 import ProtectedRoute from './components/Shared/ProtectedRoute';
+import ErrorBoundary from './components/Shared/ErrorBoundary';
+
+// Pages load on demand, so the first visit downloads only what it needs.
+// Auth
+const AdminRegister = lazy(() => import('./components/Auth/AdminRegister'));
+const StudentRegister = lazy(() => import('./components/Auth/StudentRegister'));
+const Login = lazy(() => import('./components/Auth/Login'));
+const OTPVerification = lazy(() => import('./components/Auth/OTPVerification'));
+const SetPassword = lazy(() => import('./components/Auth/SetPassword'));
+const ForgotPassword = lazy(() => import('./components/Auth/ForgotPassword'));
+
+// Student
+const StudentDashboard = lazy(() => import('./components/Student/StudentDashboard'));
+const RaiseComplaint = lazy(() => import('./components/Student/RaiseComplaint'));
+const ComplaintsList = lazy(() => import('./components/Student/ComplaintsList'));
+const ComplaintDetails = lazy(() => import('./components/Student/ComplaintDetails'));
+const StaffPage = lazy(() => import('./components/Student/StaffPage'));
+const Comments = lazy(() => import('./components/Student/Comments'));
+const Profile = lazy(() => import('./components/Student/Profile'));
+
+// Admin
+const AdminDashboard = lazy(() => import('./components/Admin/AdminDashboard'));
+const AdminComplaints = lazy(() => import('./components/Admin/AdminComplaints'));
+const ManageStaff = lazy(() => import('./components/Admin/ManageStaff'));
+const Categories = lazy(() => import('./components/Admin/Categories'));
+const ViewFeedback = lazy(() => import('./components/Admin/ViewFeedback'));
+const ManageStudents = lazy(() => import('./components/Admin/ManageStudents'));
+
+const PageLoader = () => (
+  <div className="min-h-screen flex items-center justify-center bg-gray-50" role="status" aria-label="Loading">
+    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-kle-red"></div>
+  </div>
+);
 
 function App() {
   return (
+    <ErrorBoundary>
     <AuthProvider>
+      <Suspense fallback={<PageLoader />}>
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<LandingPage />} />
@@ -164,7 +172,9 @@ function App() {
         {/* Fallback Route */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </AuthProvider>
+    </ErrorBoundary>
   );
 }
 

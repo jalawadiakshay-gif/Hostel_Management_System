@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeApp, cert, applicationDefault, getApps } from 'firebase-admin/app';
-import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
+import {
+  getFirestore, AggregateField, FieldValue, Timestamp,
+} from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 // Firebase project used by this portal. Override with FIREBASE_PROJECT_ID if needed.
@@ -108,5 +110,5 @@ export const connectDB = async () => {
   }
 };
 
-export { FieldValue, Timestamp };
+export { AggregateField, FieldValue, Timestamp };
 export default connectDB;

@@ -2,12 +2,17 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createComplaint } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useAppConfig } from '../../hooks/useAppConfig';
 import Navbar from '../Shared/Navbar';
 import { CATEGORIES, PRIORITIES, BLOCKS, MAX_FILE_SIZE, ALLOWED_IMAGE_TYPES } from '../../utils/constants';
 
 const RaiseComplaint = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const config = useAppConfig();
+  // Hide the photo field when the server has no photo storage configured.
+  const photosEnabled = config?.photoUploads !== false;
+  const targetHours = config?.resolutionTargetHours;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
@@ -78,7 +83,7 @@ const RaiseComplaint = () => {
       data.append('hostelName', user.hostelName);
       data.append('priority', formData.priority);
 
-      if (formData.image) {
+      if (formData.image && photosEnabled) {
         data.append('image', formData.image);
       }
 
@@ -105,7 +110,9 @@ const RaiseComplaint = () => {
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">Raise New Complaint</h1>
-          <p className="text-gray-600 mt-2">Report a maintenance issue with details and photos</p>
+          <p className="text-gray-600 mt-2">
+            Report a maintenance issue{photosEnabled ? ' with details and a photo' : ' with as much detail as you can'}
+          </p>
         </div>
 
         {/* Success Message */}
@@ -206,9 +213,13 @@ const RaiseComplaint = () => {
                   {PRIORITIES.map((priority) => (
                     <option key={priority.value} value={priority.value}>
                       {priority.label}
+                      {targetHours?.[priority.value]
+                        ? ` (target: ${targetHours[priority.value] >= 48 ? `${targetHours[priority.value] / 24} days` : `${targetHours[priority.value]} hours`})`
+                        : ''}
                     </option>
                   ))}
                 </select>
+                <p className="mt-1 text-xs text-gray-500">Use High only for urgent problems such as no water, no power, or a safety risk.</p>
               </div>
             </div>
 
@@ -250,6 +261,7 @@ const RaiseComplaint = () => {
             </div>
 
             {/* Image Upload */}
+            {photosEnabled && (
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Attach Photo (Optional)
@@ -294,6 +306,7 @@ const RaiseComplaint = () => {
                 )}
               </div>
             </div>
+            )}
 
             {/* Submit Button */}
             <div className="flex gap-4 pt-4">

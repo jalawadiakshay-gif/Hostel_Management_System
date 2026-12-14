@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { getComplaint, withdrawComplaint } from '../../services/api';
+import { getComplaint, reopenComplaint, withdrawComplaint } from '../../services/api';
 import { getApiErrorMessage } from '../../utils/apiError';
 import Navbar from '../Shared/Navbar';
 import { STATUS_COLORS } from '../../utils/constants';
@@ -12,6 +12,9 @@ const ComplaintDetails = () => {
   const [complaint, setComplaint] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState('');
+  const [reopenStatus, setReopenStatus] = useState({ loading: false, error: '', success: '' });
 
   useEffect(() => {
     let active = true;
@@ -52,6 +55,25 @@ const ComplaintDetails = () => {
     }
   };
 
+  const handleReopen = async (event) => {
+    event.preventDefault();
+    if (reopenReason.trim().length < 5) {
+      setReopenStatus({ loading: false, error: 'Please describe what is still wrong (at least 5 characters).', success: '' });
+      return;
+    }
+    setReopenStatus({ loading: true, error: '', success: '' });
+    try {
+      const response = await reopenComplaint(complaint._id, reopenReason.trim());
+      setComplaint(response.data.complaint);
+      setReopenOpen(false);
+      setReopenReason('');
+      setReopenStatus({ loading: false, error: '', success: response.data.message });
+    } catch (requestError) {
+      setReopenStatus({ loading: false, error: getApiErrorMessage(requestError, 'Could not reopen this complaint.'), success: '' });
+    }
+  };
+
+  const isOpen = complaint && complaint.status !== 'Resolved';
   const history = [...(complaint?.history || [])].reverse();
 
   return (
@@ -80,6 +102,9 @@ const ComplaintDetails = () => {
                   <span className={`rounded-full px-3 py-1 text-sm font-semibold ${STATUS_COLORS[complaint.status] || 'bg-gray-100 text-gray-700'}`}>
                     {complaint.status}
                   </span>
+                  {complaint.isOverdue && (
+                    <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-semibold text-red-700">Overdue</span>
+                  )}
                   {canWithdraw && (
                     <button
                       type="button"
@@ -93,6 +118,64 @@ const ComplaintDetails = () => {
                 </div>
               </div>
               <p className="mt-4 whitespace-pre-wrap text-gray-700">{complaint.description}</p>
+
+              {reopenStatus.success && (
+                <div role="status" className="mt-4 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+                  {reopenStatus.success}
+                </div>
+              )}
+
+              {complaint.canReopen && (
+                <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                  {!reopenOpen ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-sm text-amber-900">Problem not fixed, or back again? You can reopen this complaint.</p>
+                      <button
+                        type="button"
+                        onClick={() => setReopenOpen(true)}
+                        className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100"
+                      >
+                        Reopen complaint
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleReopen} className="space-y-3">
+                      <label htmlFor="reopen-reason" className="block text-sm font-medium text-amber-900">
+                        What is still wrong?
+                      </label>
+                      <textarea
+                        id="reopen-reason"
+                        rows={3}
+                        maxLength={500}
+                        value={reopenReason}
+                        onChange={(event) => {
+                          setReopenReason(event.target.value);
+                          setReopenStatus({ loading: false, error: '', success: '' });
+                        }}
+                        className="w-full rounded-md border border-amber-300 px-3 py-2 text-sm focus:border-kle-red focus:ring-2 focus:ring-kle-red"
+                        placeholder="For example: the tap started leaking again the next day."
+                      />
+                      {reopenStatus.error && <p role="alert" className="text-sm text-red-700">{reopenStatus.error}</p>}
+                      <div className="flex gap-2">
+                        <button
+                          type="submit"
+                          disabled={reopenStatus.loading}
+                          className="rounded-md bg-kle-red px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {reopenStatus.loading ? 'Reopening…' : 'Reopen'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReopenOpen(false)}
+                          className="rounded-md bg-white px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 hover:bg-gray-50"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
             </div>
 
             <dl className="grid gap-5 p-6 sm:grid-cols-2 sm:p-8">
@@ -116,6 +199,21 @@ const ComplaintDetails = () => {
                   {new Date(complaint.createdAt).toLocaleString()}
                 </dd>
               </div>
+              {isOpen && complaint.dueAt && (
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">Target fix by</dt>
+                  <dd className={`mt-1 ${complaint.isOverdue ? 'font-semibold text-red-700' : 'text-gray-900'}`}>
+                    {new Date(complaint.dueAt).toLocaleString()}
+                    {complaint.isOverdue ? ' (overdue)' : ''}
+                  </dd>
+                </div>
+              )}
+              {complaint.reopenCount > 0 && (
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">Reopened</dt>
+                  <dd className="mt-1 text-gray-900">{complaint.reopenCount === 1 ? 'Once' : `${complaint.reopenCount} times`}</dd>
+                </div>
+              )}
               {complaint.resolvedAt && (
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">Resolved</dt>

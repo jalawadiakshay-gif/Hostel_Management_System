@@ -8,13 +8,37 @@ const EMPTY_FORM = { email: '', name: '', hostelName: '', block: '', roomNumber:
 const IMPORT_COLUMNS = ['email', 'name', 'hostelName', 'block', 'roomNumber', 'branch', 'phoneNumber'];
 const inputClass = 'w-full px-3 py-2 rounded-md border border-gray-300 focus:ring-2 focus:ring-kle-red focus:border-kle-red text-sm';
 
-// Parse pasted CSV lines: email, name, hostel, block, room[, branch, phone]
+const MAX_IMPORT_FILE_BYTES = 1024 * 1024;
+
+// Split one CSV line into cells. Handles quoted cells ("Rao, Asha") and doubled
+// quotes inside them, as written by Excel and Google Sheets.
+const splitCsvLine = (line) => {
+  const cells = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (quoted) {
+      if (char === '"' && line[i + 1] === '"') { cell += '"'; i += 1; }
+      else if (char === '"') quoted = false;
+      else cell += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') { cells.push(cell); cell = ''; }
+    else cell += char;
+  }
+  cells.push(cell);
+  return cells.map((value) => value.trim());
+};
+
+// Parse CSV lines: email, name, hostel, block, room[, branch, phone]. A header
+// row starting with "email" is skipped.
 const parseRoster = (text) => text
+  .replace(/^\uFEFF/, '')
   .split(/\r?\n/)
   .map((line) => line.trim())
-  .filter((line) => line && !/^email\s*,/i.test(line))
+  .filter((line) => line && !/^"?email"?\s*,/i.test(line))
   .map((line) => {
-    const cells = line.split(',').map((cell) => cell.trim());
+    const cells = splitCsvLine(line);
     return Object.fromEntries(IMPORT_COLUMNS.map((column, index) => [column, cells[index] || '']));
   });
 
@@ -116,6 +140,24 @@ const ManageStudents = () => {
     }
   };
 
+  // Load a .csv file into the import box so it can be checked before importing.
+  const handleRosterFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setFormError('The file is larger than 1 MB. Split it into smaller files.');
+      return;
+    }
+    try {
+      setRoster(await file.text());
+      setImportResults(null);
+      setFormError('');
+    } catch {
+      setFormError('Could not read that file.');
+    }
+  };
+
   const handleDelete = async (student) => {
     if (!window.confirm(`Remove ${student.name} (${student.email}) from the hostel list? They will no longer be able to log in. Their complaints are kept.`)) return;
     try {
@@ -200,7 +242,7 @@ const ManageStudents = () => {
                   <th className="px-4 py-3">Hostel</th>
                   <th className="px-4 py-3">Block / Room</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Complaints</th>
+                  <th className="px-4 py-3 text-right">Open complaints</th>
                   <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -220,7 +262,7 @@ const ManageStudents = () => {
                         <span className="px-2 py-0.5 rounded text-xs font-medium bg-yellow-50 text-yellow-700 border border-yellow-200">Not registered yet</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-gray-700">{student.complaintCount || 0}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-gray-700">{student.openComplaintCount || 0}</td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <button onClick={() => openEdit(student)} className="text-sm text-blue-600 hover:text-blue-800 font-medium mr-4">Edit</button>
                       <button onClick={() => handleDelete(student)} className="text-sm text-red-600 hover:text-red-800 font-medium">Remove</button>
@@ -291,13 +333,20 @@ const ManageStudents = () => {
           <form onSubmit={handleImport} className="bg-white rounded-lg shadow-xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <h2 id="import-modal-title" className="text-xl font-bold text-gray-900">Import student list</h2>
             <p className="text-sm text-gray-600">
-              Paste one student per line, comma-separated, in this order:
+              Upload a CSV file or paste one student per line, comma-separated, in this order:
               <code className="block mt-2 p-2 bg-gray-50 rounded text-xs text-gray-800">email, name, hostel, block, room, branch (optional), phone (optional)</code>
               <span className="block mt-1 text-xs text-gray-500">
                 Example: 01fe23bcs100@kletech.ac.in, Asha Rao, Nrupatunga, A, 204, CSE, 9876543210 — Hostel: {HOSTEL_NAMES.join(', ')}.
               </span>
             </p>
             {formError && <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700">{formError}</div>}
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                Choose CSV file…
+                <input type="file" accept=".csv,text/csv" onChange={handleRosterFile} className="sr-only" />
+              </label>
+              <span className="text-xs text-gray-500">Save a spreadsheet as CSV (UTF-8). A header row starting with “email” is skipped.</span>
+            </div>
             <label htmlFor="roster" className="sr-only">Student list</label>
             <textarea
               id="roster"

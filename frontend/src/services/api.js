@@ -13,6 +13,7 @@ const publicAuthEndpoints = new Set([
   '/auth/login',
   '/auth/forgot-password',
   '/auth/reset-password',
+  '/config',
 ]);
 
 // Add request interceptor to include token
@@ -57,8 +58,11 @@ export const setPassword = (data) => api.post('/auth/set-password', data);
 // Login
 export const login = (data) => api.post('/auth/login', data);
 
-// Logout
+// Logout (this device)
 export const logout = () => api.post('/auth/logout');
+
+// Sign out on every device
+export const logoutAll = () => api.post('/auth/logout-all');
 
 // Get current user
 export const getCurrentUser = () => api.get('/auth/me');
@@ -74,6 +78,9 @@ export const forgotPassword = (data) => api.post('/auth/forgot-password', data);
 
 // Reset password with the emailed code
 export const resetPassword = (data) => api.post('/auth/reset-password', data);
+
+// Public settings (for example whether photo uploads are available)
+export const getAppConfig = () => api.get('/config');
 
 // ==================== COMPLAINT ENDPOINTS ====================
 
@@ -94,6 +101,12 @@ export const submitFeedback = (id, data) => api.put(`/complaints/${id}/feedback`
 
 // Student: withdraw a pending complaint
 export const withdrawComplaint = (id) => api.delete(`/complaints/${id}/withdraw`);
+
+// Student: reopen a recently resolved complaint
+export const reopenComplaint = (id, reason) => api.put(`/complaints/${id}/reopen`, { reason });
+
+// Admin: change a complaint's priority (moves its deadline)
+export const updateComplaintPriority = (id, priority) => api.put(`/complaints/${id}/priority`, { priority });
 
 // Admin: Update complaint status
 export const updateComplaintStatus = (id, status, note = '') =>

@@ -3,11 +3,41 @@ import User from '../models/User.js';
 import { sendOTPEmail } from '../config/email.js';
 import { sendTokenResponse } from '../middleware/auth.js';
 import { sendError, fail } from '../utils/http.js';
-import { HOSTELS, isAllowedEmail, PHONE_REGEX, normalizeEmail } from '../utils/constants.js';
+import {
+  HOSTELS,
+  isAllowedEmail,
+  LOGIN_LOCK_MS,
+  PHONE_REGEX,
+  normalizeEmail,
+} from '../utils/constants.js';
 
 const MIN_PASSWORD_LENGTH = 6;
+const MAX_PASSWORD_LENGTH = 128;
 
-const isValidPassword = (password) => typeof password === 'string' && password.length >= MIN_PASSWORD_LENGTH;
+const isValidPassword = (password) => typeof password === 'string'
+  && password.length >= MIN_PASSWORD_LENGTH
+  && password.length <= MAX_PASSWORD_LENGTH;
+const passwordRule = `Password must be ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters`;
+
+const minutes = (ms) => Math.max(1, Math.ceil(ms / 60000));
+
+// 429 with a Retry-After header (seconds).
+const tooManyRequests = (res, retryAfterMs, message) => {
+  res.set('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
+  return fail(res, 429, message);
+};
+
+const lockedMessage = (ms) => `Too many failed attempts. Try again in ${minutes(ms)} minutes, or reset your password.`;
+
+const otpWaitMessage = (ms) => (ms <= 60000
+  ? `Please wait ${Math.ceil(ms / 1000)} seconds before requesting another code.`
+  : `Too many codes requested. Please try again in ${minutes(ms)} minutes.`);
+
+const sessionCookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'strict',
+});
 
 // @desc    Request a verification OTP (account must already be on the hostel list)
 // @route   POST /api/auth/register
@@ -30,8 +60,13 @@ export const requestOTP = async (req, res) => {
       return fail(res, 400, 'User already verified and password set. Please login.');
     }
 
-    const otp = await User.issueOTP(user.id, 'verify');
-    const emailResult = await sendOTPEmail(email, otp, user.name || 'Student', 'verify');
+    const issued = await User.issueOTPWithinLimits(user.id, 'verify');
+    if (issued.retryAfterMs > 0) return tooManyRequests(res, issued.retryAfterMs, otpWaitMessage(issued.retryAfterMs));
+    if (!issued.otp) {
+      return fail(res, 403, 'Your email is not found in the hostel list. Please contact the administrator.');
+    }
+
+    const emailResult = await sendOTPEmail(email, issued.otp, user.name || 'Student', 'verify');
 
     if (!emailResult.success) {
       return fail(res, 500, 'Error sending OTP email. Please try again.');
@@ -93,9 +128,7 @@ export const setPassword = async (req, res) => {
     if (!email || !password || !setupToken) {
       return fail(res, 400, 'Email verification has expired. Please verify your email again.');
     }
-    if (!isValidPassword(password)) {
-      return fail(res, 400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
-    }
+    if (!isValidPassword(password)) return fail(res, 400, passwordRule);
 
     let decodedToken;
     try {
@@ -141,9 +174,18 @@ export const login = async (req, res) => {
     if (!user.isVerified) return fail(res, 401, 'Please verify your email first');
     if (!user.isPasswordSet) return fail(res, 401, 'Please set your password first');
 
-    const isMatch = await User.comparePassword(user, password);
-    if (!isMatch) return fail(res, 401, 'Invalid credentials');
+    // The attempt is counted before the password is checked, so a burst of
+    // parallel guesses cannot get past the lockout.
+    const attempt = await User.beginLoginAttempt(user.id);
+    if (attempt.lockedMs > 0) return tooManyRequests(res, attempt.lockedMs, lockedMessage(attempt.lockedMs));
 
+    const isMatch = await User.comparePassword(user, password);
+    if (!isMatch) {
+      if (attempt.locksNow) return tooManyRequests(res, LOGIN_LOCK_MS, lockedMessage(LOGIN_LOCK_MS));
+      return fail(res, 401, 'Invalid credentials');
+    }
+
+    await User.clearLoginFailures(user.id);
     return sendTokenResponse(user, 200, res, 'Login successful');
   } catch (error) {
     return sendError(res, error, 'Login');
@@ -165,8 +207,13 @@ export const forgotPassword = async (req, res) => {
       return fail(res, 404, 'No registered account uses this email. New residents should register first.');
     }
 
-    const otp = await User.issueOTP(user.id, 'reset');
-    const emailResult = await sendOTPEmail(email, otp, user.name || 'User', 'reset');
+    const issued = await User.issueOTPWithinLimits(user.id, 'reset');
+    if (issued.retryAfterMs > 0) return tooManyRequests(res, issued.retryAfterMs, otpWaitMessage(issued.retryAfterMs));
+    if (!issued.otp) {
+      return fail(res, 404, 'No registered account uses this email. New residents should register first.');
+    }
+
+    const emailResult = await sendOTPEmail(email, issued.otp, user.name || 'User', 'reset');
     if (!emailResult.success) return fail(res, 500, 'Error sending reset code. Please try again.');
 
     return res.status(200).json({
@@ -187,9 +234,7 @@ export const resetPassword = async (req, res) => {
     const { otp, password } = req.body;
 
     if (!email || !otp || !password) return fail(res, 400, 'Please provide email, code, and new password');
-    if (!isValidPassword(password)) {
-      return fail(res, 400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
-    }
+    if (!isValidPassword(password)) return fail(res, 400, passwordRule);
 
     const user = await User.findByEmail(email);
     if (!user) return fail(res, 400, 'Invalid or expired code');
@@ -197,7 +242,15 @@ export const resetPassword = async (req, res) => {
     const result = await User.checkOTP(user, otp, 'reset');
     if (!result.ok) return fail(res, 400, result.reason);
 
-    await User.update(user.id, { password, isVerified: true, isPasswordSet: true });
+    // A reset also unlocks the account and signs out every existing session.
+    await User.update(user.id, {
+      password,
+      isVerified: true,
+      isPasswordSet: true,
+      failedLogins: 0,
+      lockedUntil: null,
+      tokenVersion: (user.tokenVersion || 0) + 1,
+    });
 
     return res.status(200).json({
       success: true,
@@ -217,7 +270,7 @@ export const changePassword = async (req, res) => {
 
     if (!currentPassword || !newPassword) return fail(res, 400, 'Please provide current and new password');
     if (!isValidPassword(newPassword)) {
-      return fail(res, 400, `New password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+      return fail(res, 400, `New password must be ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters`);
     }
     if (currentPassword === newPassword) {
       return fail(res, 400, 'New password must be different from the current password');
@@ -229,9 +282,13 @@ export const changePassword = async (req, res) => {
     const isMatch = await User.comparePassword(user, currentPassword);
     if (!isMatch) return fail(res, 401, 'Current password is incorrect');
 
-    await User.update(user.id, { password: newPassword });
+    // Other devices are signed out; this one gets a fresh session token.
+    const updated = await User.update(user.id, {
+      password: newPassword,
+      tokenVersion: (user.tokenVersion || 0) + 1,
+    });
 
-    return res.status(200).json({ success: true, message: 'Password changed successfully' });
+    return sendTokenResponse(updated, 200, res, 'Password changed. Other devices have been signed out.');
   } catch (error) {
     return sendError(res, error, 'Change password');
   }
@@ -246,12 +303,23 @@ export const getMe = async (req, res) => res.status(200).json({ success: true, u
 // @route   POST /api/auth/logout
 // @access  Private
 export const logout = async (req, res) => {
-  res.cookie('token', 'none', {
-    expires: new Date(Date.now() + 10 * 1000),
-    httpOnly: true,
-  });
-
+  res.clearCookie('token', sessionCookieOptions());
   return res.status(200).json({ success: true, message: 'Logged out successfully' });
+};
+
+// @desc    Sign out on every device (ends all sessions, including this one)
+// @route   POST /api/auth/logout-all
+// @access  Private
+export const logoutAll = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user) return fail(res, 404, 'User not found');
+    await User.bumpTokenVersion(user);
+    res.clearCookie('token', sessionCookieOptions());
+    return res.status(200).json({ success: true, message: 'Signed out on all devices' });
+  } catch (error) {
+    return sendError(res, error, 'Logout all');
+  }
 };
 
 // @desc    Update user profile
@@ -263,7 +331,9 @@ export const updateProfile = async (req, res) => {
     const changes = {};
 
     if (name !== undefined) {
-      if (String(name).trim().length < 2) return fail(res, 400, 'Name must be at least 2 characters');
+      if (String(name).trim().length < 2 || String(name).trim().length > 100) {
+        return fail(res, 400, 'Name must be 2 to 100 characters');
+      }
       changes.name = String(name).trim();
     }
 

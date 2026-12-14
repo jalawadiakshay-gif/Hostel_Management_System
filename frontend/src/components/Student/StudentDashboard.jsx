@@ -242,6 +242,11 @@ const StudentDashboard = () => {
                             }`}>
                             {complaint.status}
                           </span>
+                          {complaint.isOverdue && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wide border bg-red-50 text-red-700 border-red-200">
+                              Overdue
+                            </span>
+                          )}
                         </div>
                         <p className="text-sm text-gray-500 line-clamp-1 mb-2">{complaint.description}</p>
                         <div className="flex items-center space-x-4 text-xs text-gray-400">
