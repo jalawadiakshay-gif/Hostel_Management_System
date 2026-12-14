@@ -215,9 +215,9 @@ The review on 14 December 2026 covered every backend and frontend source file. M
 
 | Commit | Change |
 | --- | --- |
-| `b1b3a65` | Removed Cloudinary; Firebase Storage is the only photo storage (live on Vercel) |
-| `3bfd6c6` | Added the Vercel deployment details to this report |
-| `3d6cd2b` | Firestore migration, defect fixes, new features, Vercel configuration |
+| `5863cf8` | Removed Cloudinary; Firebase Storage is the only photo storage (live on Vercel) |
+| `1cb697e` | Added the Vercel deployment details to this report |
+| `04dbbf2` | Firestore migration, defect fixes, new features, Vercel configuration |
 
 ## Testing and verification
 
@@ -248,7 +248,7 @@ All 13 automated API tests pass, the frontend production build succeeds, ESLint 
 - A verification code request for the admin account succeeded, and a request for an email not on the hostel list was correctly refused.
 - Gmail SMTP login succeeded and a test email was delivered.
 
-**Production checks on 15 December 2026** against https://hostel-management-system-kappa-five.vercel.app. The first three were repeated after the latest deployment (`b1b3a65`), with the same results.
+**Production checks on 15 December 2026** against https://hostel-management-system-kappa-five.vercel.app. The first three were repeated after the latest deployment (`5863cf8`), with the same results.
 
 | Check | Result |
 | --- | --- |
