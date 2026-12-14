@@ -39,7 +39,7 @@ coverage/
 *.temp
 .cache/
 
-# Uploads (if storing files locally instead of Cloudinary)
+# Uploads (temporary local copies before Firebase Storage)
 uploads/
 public/uploads/
 

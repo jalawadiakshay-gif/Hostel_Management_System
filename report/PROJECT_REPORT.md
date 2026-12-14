@@ -39,7 +39,7 @@ The system is built with React on the frontend and Node.js/Express on the backen
 | Backend | Nodemailer | 10.6 | Verification codes and status emails |
 | Backend | Multer | 2.5 | Photo upload handling |
 | Database | Firebase Cloud Firestore | — | All application data |
-| File storage | Firebase Storage (optional), Cloudinary (optional) | — | Complaint photos |
+| File storage | Firebase Storage (optional) | — | Complaint photos |
 | Email | Gmail SMTP | — | Delivers verification codes and status emails |
 | Hosting | Vercel (Hobby plan) | — | Static frontend plus the API as a serverless function |
 
@@ -166,7 +166,7 @@ The review on 14 December 2026 covered every backend and frontend source file. M
 - Rewrote the four data models (users, complaints, staff, categories) for Firestore, including references between complaints, students, and staff.
 - Added Firebase project files: `.firebaserc`, `firebase.json` (emulator settings), `firestore.rules`, `storage.rules`, `firestore.indexes.json`.
 - Credentials come from a service account file, an inline key, or key fields; the server checks them at startup and explains what to set if they are missing.
-- Complaint photos go to Firebase Storage when a bucket is configured; Cloudinary remains an optional alternative for the free plan.
+- Complaint photos go to Firebase Storage when a bucket is configured. Cloudinary was removed.
 - Split the server into `app.js` (routes) and `server.js` (startup), and the seed script now writes to Firestore.
 
 ### Defects fixed
@@ -264,7 +264,7 @@ Node.js 20.19 or newer is required. Steps 1–4 and 7 are done on the developmen
 5. **Start the frontend:** in `frontend`, run `npm install`, copy `.env.example` to `.env`, then `npm run dev` and open `http://localhost:5173`.
 6. **First use.** Verify the admin email at `/admin/register` (the code arrives by email) and set a password. Add residents on the **Students** page, load staff on the **Staff** page, then students register at `/register`.
 7. **Email delivery.** Set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM` (Gmail with an app password) and `EMAIL_DEV_MODE=false`. *(Done.)*
-8. **Optional.** Deploy the security rules with `firebase deploy --only firestore:rules`. For photos, set `FIREBASE_STORAGE_BUCKET` (Blaze plan) or the Cloudinary keys.
+8. **Optional.** Deploy the security rules with `firebase deploy --only firestore:rules`. For photos, set `FIREBASE_STORAGE_BUCKET` (Blaze plan).
 
 ### Production on Vercel
 
@@ -286,7 +286,7 @@ Node.js 20.19 or newer is required. Steps 1–4 and 7 are done on the developmen
 **Current limitations**
 
 - Complaint lists are filtered and sorted in the server's memory, which suits a few thousand complaints; very large volumes would need Firestore indexes and pagination.
-- Photo uploads need either the Firebase Blaze plan or a Cloudinary account.
+- Photo uploads need Firebase Storage, which requires the Firebase Blaze plan.
 - Maintenance staff do not log in; administrators update status on their behalf.
 - The login token lasts 30 days and cannot be revoked early, except by removing the account.
 - The API runs as a serverless function, so the first request after a quiet period takes a second or two longer while it starts.

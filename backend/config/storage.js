@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { getBucket, isFirebaseStorageConfigured } from './firebase.js';
-import { uploadToCloudinary, deleteFromCloudinary, isCloudinaryConfigured } from './cloudinary.js';
 
-// Complaint photos are stored in Firebase Storage when FIREBASE_STORAGE_BUCKET is
-// set. Cloudinary remains an optional fallback for projects on the free Spark plan,
-// where new Firebase Storage buckets are not available.
+// Complaint photos are stored in Firebase Storage when FIREBASE_STORAGE_BUCKET is set.
+// Without it, complaints are still accepted, just without photos.
 
-export const isImageStorageConfigured = () => isFirebaseStorageConfigured() || isCloudinaryConfigured;
+export const isImageStorageConfigured = () => isFirebaseStorageConfigured();
 
 const uploadToFirebase = async (filePath, mimetype) => {
   try {
@@ -36,13 +34,6 @@ const uploadToFirebase = async (filePath, mimetype) => {
 export const uploadImage = async (filePath, mimetype) => {
   if (isFirebaseStorageConfigured()) return uploadToFirebase(filePath, mimetype);
 
-  if (isCloudinaryConfigured) {
-    const result = await uploadToCloudinary(filePath);
-    return result.success
-      ? { success: true, url: result.url, ref: result.publicId, provider: 'cloudinary' }
-      : result;
-  }
-
   return { success: false, notConfigured: true, error: 'Image storage is not configured.' };
 };
 
@@ -53,7 +44,6 @@ export const deleteImage = async ({ provider, ref } = {}) => {
       await getBucket().file(ref).delete({ ignoreNotFound: true });
       return { success: true };
     }
-    if (provider === 'cloudinary') return deleteFromCloudinary(ref);
     return { success: true };
   } catch (error) {
     console.error('❌ Image delete error:', error.message);

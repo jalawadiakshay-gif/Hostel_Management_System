@@ -28,7 +28,7 @@ A web application where hostel students report and track maintenance complaints,
 - Frontend: React 19, Vite 7, React Router 7, Tailwind CSS, Axios.
 - Backend: Node.js, Express, Firebase Admin SDK, JWT, Nodemailer, Multer.
 - Database: Firebase Cloud Firestore.
-- Photo storage: Firebase Storage (optional, needs the Blaze plan), with Cloudinary as an optional alternative.
+- Photo storage: Firebase Storage (optional, needs the Blaze plan).
 
 ## Requirements
 
@@ -122,7 +122,7 @@ Deploy from the repo root with `npx vercel deploy --prod`. `.vercelignore` keeps
 Two catches:
 
 - On the Hobby plan, Vercel only builds a deployment whose latest commit was authored by a member of the Vercel team.
-- Uploaded photos need `FIREBASE_STORAGE_BUCKET` or Cloudinary, because the serverless filesystem is temporary.
+- Uploaded photos need `FIREBASE_STORAGE_BUCKET`, because the serverless filesystem is temporary.
 
 ## Project structure
 
@@ -161,7 +161,7 @@ No composite indexes are needed.
 - **"Cloud Firestore API has not been used" or `NOT_FOUND` at startup:** create the Firestore database in the Firebase console (step 1), wait a minute, and restart.
 - **"Your email is not found in the hostel list":** an administrator must add the student on the **Students** page first.
 - **OTP email cannot be sent:** check the SMTP values in `backend/.env`, or set `EMAIL_DEV_MODE=true` during local development.
-- **Photo upload says it is not configured:** set `FIREBASE_STORAGE_BUCKET` (Blaze plan) or the Cloudinary values. Complaints without photos work without either.
+- **Photo upload says it is not configured:** set `FIREBASE_STORAGE_BUCKET` (Blaze plan). Complaints without photos work without it.
 - **The page is blank when opened as a file:** start the frontend with `npm run dev` and use the URL printed by Vite.
 
 ## License

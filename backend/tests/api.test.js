@@ -9,7 +9,7 @@ process.env.JWT_SECRET = 'test-secret';
 process.env.EMAIL_DEV_MODE = 'true';
 process.env.ADMIN_EMAIL = 'warden@kletech.ac.in';
 process.env.FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'hostel-management-system-6c8f0';
-for (const key of ['EMAIL_HOST', 'EMAIL_USER', 'EMAIL_PASS', 'EMAIL_FROM', 'FIREBASE_STORAGE_BUCKET', 'CLOUDINARY_CLOUD_NAME']) {
+for (const key of ['EMAIL_HOST', 'EMAIL_USER', 'EMAIL_PASS', 'EMAIL_FROM', 'FIREBASE_STORAGE_BUCKET']) {
   delete process.env[key];
 }
 
