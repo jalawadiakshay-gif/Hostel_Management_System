@@ -1,12 +1,14 @@
 # KLE Hostel Maintenance Portal — Project Report
 
-14 December 2026
+15 December 2026
+
+**Live site:** https://hostel-management-system-kappa-five.vercel.app
 
 ## Abstract
 
 The KLE Hostel Maintenance Portal is a web application that replaces paper and phone-based maintenance requests in the KLE Technological University hostels. Students report problems such as leaks, electrical faults, or broken furniture, follow each complaint through a progress timeline, and rate the repair. Administrators manage the resident list, assign hostel staff, update statuses with notes that are emailed to the student, and track performance on a dashboard.
 
-The system is built with React on the frontend and Node.js/Express on the backend, with **Firebase Cloud Firestore** as its only database (project `hostel-management-system-6c8f0`). In this review the database layer was migrated from MongoDB to Firestore, nine defects were fixed, and eight features were added. All 13 automated API tests pass, the frontend builds without lint errors, and the backend is connected to the live Firestore database.
+The system is built with React on the frontend and Node.js/Express on the backend, with **Firebase Cloud Firestore** as its only database (project `hostel-management-system-6c8f0`). In this review the database layer was migrated from MongoDB to Firestore, nine defects were fixed, and eight features were added. All 13 automated API tests pass and the frontend builds without lint errors. The application is deployed on **Vercel**, with the website and the API served from one address, and it sends real email through Gmail.
 
 ## Introduction
 
@@ -38,6 +40,8 @@ The system is built with React on the frontend and Node.js/Express on the backen
 | Backend | Multer | 2.5 | Photo upload handling |
 | Database | Firebase Cloud Firestore | — | All application data |
 | File storage | Firebase Storage (optional), Cloudinary (optional) | — | Complaint photos |
+| Email | Gmail SMTP | — | Delivers verification codes and status emails |
+| Hosting | Vercel (Hobby plan) | — | Static frontend plus the API as a serverless function |
 
 ## System architecture
 
@@ -46,6 +50,8 @@ The system has three tiers: a React single-page app in the browser, a Node.js/Ex
 ![System architecture](architecture.png)
 
 Each request passes through the route, the JWT and role check, and a controller; the models are the only code that reads or writes Firestore. Email goes out through SMTP, and photos go to Firebase Storage when a bucket is configured (dashed: optional).
+
+**In production** both tiers run on Vercel under one address. The built React app is served as static files, and every `/api/*` request goes to one serverless function (`api/index.js`) that runs the same Express app. Because the site and the API share a domain, the browser makes no cross-origin requests. The function connects to Firestore with the service account stored in Vercel's encrypted environment variables.
 
 ## Database design
 
@@ -148,7 +154,7 @@ The REST API is served under `/api`. Protected routes need a `Bearer` token from
 - **Database rules** deny all direct client access to Firestore and Storage; only the backend's service account can read or write.
 - **Uploads** accept only image types up to 5 MB, saved under random file names; the local temporary file is deleted after upload.
 - **Input validation** on every write (lengths, enums, phone format, time format), HTML escaping in emails, and CSV export guarded against spreadsheet formula injection.
-- **Secrets** (`backend/.env`, `backend/serviceAccountKey.json`) are excluded from git.
+- **Secrets** (`backend/.env`, `backend/serviceAccountKey.json`) are excluded from git and from Vercel uploads (`.vercelignore`). In production they exist only as encrypted Vercel environment variables.
 
 ## Work done in this review
 
@@ -188,6 +194,24 @@ The review on 14 December 2026 covered every backend and frontend source file. M
 7. **Dashboard** additions: average resolution time and open high-priority complaints.
 8. **Development email mode** that prints codes to the console when SMTP is not set up.
 
+### Deployment on Vercel (15 December 2026)
+
+- **Configuration.**
+  - `vercel.json` installs both apps, builds the frontend into `frontend/dist`, and sends `/api/*` to the API function. Every other route goes to `index.html`, so page links and refreshes work.
+  - `api/index.js` exports the Express app for Vercel, and a small root `package.json` marks the project as ES modules on Node 22.
+  - `.vercelignore` keeps `.env` files and the service account key out of uploads.
+- **Serverless fixes.**
+  - Photo uploads are first stored in a temporary folder. On Vercel that folder is now in the system temp directory, because the rest of the filesystem is read-only.
+  - The build installs the frontend's development tools (Vite), which `NODE_ENV=production` would otherwise skip.
+- **Environment variables (production):**
+  - `NODE_ENV`, `JWT_SECRET`, `FIREBASE_PROJECT_ID`
+  - `FIREBASE_SERVICE_ACCOUNT` (the key as one base64 value)
+  - `ADMIN_EMAIL`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM`, `EMAIL_DEV_MODE=false`
+  - `FRONTEND_URL`
+- **Administrator email.** The administrator account now uses the address set in `ADMIN_EMAIL`, even when it is outside `@kletech.ac.in`. Students must still use college addresses.
+- **Email.** Gmail SMTP with an app password; a test message was delivered.
+- **Source control.** All changes were committed to `main` and pushed to GitHub (commit `3d6cd2b`). The production deployment was built from `main`.
+
 ## Testing and verification
 
 All 13 automated API tests pass, the frontend production build succeeds, ESLint reports no errors, and the backend runs against the live Firestore database.
@@ -212,26 +236,50 @@ All 13 automated API tests pass, the frontend production build succeeds, ESLint 
 
 **Live checks on 14 December 2026.** With the service account key in place:
 
-- `npm run seed` connected to Cloud Firestore and created the admin account (`admin@kletech.ac.in`) and the five categories.
+- `npm run seed` connected to Cloud Firestore and created the admin account and the five categories.
 - `npm run dev` started the API on port 5000; `/api/health` answered successfully.
 - A verification code request for the admin account succeeded, and a request for an email not on the hostel list was correctly refused.
+- Gmail SMTP login succeeded and a test email was delivered.
+
+**Production checks on 15 December 2026** against https://hostel-management-system-kappa-five.vercel.app:
+
+| Check | Result |
+| --- | --- |
+| Home page (`/`) | 200 OK |
+| Page route served by the app (`/login`) | 200 OK |
+| API health (`/api/health`) | 200 OK |
+| Registration with a non-college email | Refused (400), as intended |
+| Login for the admin account before verification | "Please verify your email first" (401), which shows the function reached Firestore |
 
 **Other checks.** The server refuses to start, with a clear message, when the JWT secret or Firebase credentials are missing. The frontend production build completes (main script 522 kB, 143 kB compressed). ESLint shows 0 errors and 11 advisory warnings about the data-loading pattern.
 
 ## Setup and deployment
 
-Node.js 20.19 or newer is required. Steps 1–4 are already done on the development machine.
+Node.js 20.19 or newer is required. Steps 1–4 and 7 are done on the development machine.
 
 1. **Create Firestore** in the [Firebase console](https://console.firebase.google.com/project/hostel-management-system-6c8f0/firestore). *(Done.)*
 2. **Service account key** saved as `backend/serviceAccountKey.json`. Keep it secret; git ignores it. *(Done.)*
-3. **Backend configuration** in `backend/.env`: generated `JWT_SECRET`, `ADMIN_EMAIL=admin@kletech.ac.in`, and `EMAIL_DEV_MODE=true`. *(Done; SMTP values still to be filled in for real email delivery.)*
+3. **Backend configuration** in `backend/.env`: generated `JWT_SECRET`, `ADMIN_EMAIL` set to the administrator's address, and the Gmail SMTP settings. *(Done.)*
 4. **Seed and start:** `npm run seed`, then `npm run dev` in `backend`. *(Done.)*
 5. **Start the frontend:** in `frontend`, run `npm install`, copy `.env.example` to `.env`, then `npm run dev` and open `http://localhost:5173`.
-6. **First use.** Verify the admin email at `/admin/register` (with `EMAIL_DEV_MODE` the code appears in the backend console) and set a password. Add residents on the **Students** page, load staff on the **Staff** page, then students register at `/register`.
-7. **Email delivery.** Set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM` (for example a Gmail app password) and set `EMAIL_DEV_MODE=false`.
+6. **First use.** Verify the admin email at `/admin/register` (the code arrives by email) and set a password. Add residents on the **Students** page, load staff on the **Staff** page, then students register at `/register`.
+7. **Email delivery.** Set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM` (Gmail with an app password) and `EMAIL_DEV_MODE=false`. *(Done.)*
 8. **Optional.** Deploy the security rules with `firebase deploy --only firestore:rules`. For photos, set `FIREBASE_STORAGE_BUCKET` (Blaze plan) or the Cloudinary keys.
 
-**Production.** Build the frontend with `npm run build` and host the `dist` folder (for example on Firebase Hosting). Set `VITE_API_URL` to the deployed API address and `FRONTEND_URL` on the backend to the site's address. Run the backend on any Node.js host with `NODE_ENV=production`, where `EMAIL_DEV_MODE` is ignored.
+### Production on Vercel
+
+| Item | Value |
+| --- | --- |
+| Live address | https://hostel-management-system-kappa-five.vercel.app |
+| Vercel project | `hostel-management-system` (team `jalawadiakshay-gifs-projects`, Hobby plan) |
+| Source | `main` branch of github.com/jalawadiakshay-gif/Hostel_Management_System |
+| Build | `npm run build --prefix frontend`; output `frontend/dist` |
+| API | `api/index.js` serverless function (Node 22, 30-second limit) for `/api/*` |
+| Database | Firestore project `hostel-management-system-6c8f0` |
+
+**To deploy a new version**, commit the change to `main`, then run `npx vercel deploy --prod` from the repository root. On the Hobby plan, Vercel builds only commits whose author is a member of the Vercel team; a deployment from a teammate's commit is blocked until that teammate is invited or the deployment is approved in the dashboard.
+
+**To change a setting**, edit it under the project's *Settings → Environment Variables* in Vercel, then redeploy. The service account is stored as `FIREBASE_SERVICE_ACCOUNT`, the base64 encoding of the key file.
 
 ## Limitations and future work
 
@@ -241,7 +289,9 @@ Node.js 20.19 or newer is required. Steps 1–4 are already done on the developm
 - Photo uploads need either the Firebase Blaze plan or a Cloudinary account.
 - Maintenance staff do not log in; administrators update status on their behalf.
 - The login token lasts 30 days and cannot be revoked early, except by removing the account.
-- Until SMTP is configured, codes and notifications are printed to the backend console instead of emailed.
+- The API runs as a serverless function, so the first request after a quiet period takes a second or two longer while it starts.
+- Gmail limits how many emails one account can send per day, which is enough for a hostel but not for bulk mailing.
+- The site uses Vercel's default `vercel.app` address; a custom domain can be added in the Vercel dashboard.
 
 **Possible enhancements**
 
@@ -253,4 +303,4 @@ Node.js 20.19 or newer is required. Steps 1–4 are already done on the developm
 
 ## Conclusion
 
-The portal now runs entirely on Firebase Cloud Firestore and covers the full complaint cycle, from approved registration through assignment, resolution, and feedback. It was migrated from MongoDB without changing the API, nine defects were fixed, eight features were added, all 13 API tests pass, and the backend is running against the live Firestore database. The remaining step for real use is to add SMTP settings so codes and notifications are emailed.
+The portal now runs entirely on Firebase Cloud Firestore and covers the full complaint cycle, from approved registration through assignment, resolution, and feedback. It was migrated from MongoDB without changing the API, nine defects were fixed, eight features were added, and all 13 API tests pass. The application is live on Vercel at https://hostel-management-system-kappa-five.vercel.app, with Firestore as its database and Gmail delivering codes and notifications. The remaining steps for full use are to verify the administrator account, load the resident and staff lists, and set up photo storage if photo attachments are wanted.
