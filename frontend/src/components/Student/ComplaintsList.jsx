@@ -72,7 +72,7 @@ const ComplaintsList = () => {
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <Navbar />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-center justify-between mb-8 gap-4">
           <div>
@@ -185,19 +185,19 @@ const ComplaintsList = () => {
             )}
           </div>
         ) : (
-          <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-4">
             {complaints.map((complaint) => (
               <Link
                 key={complaint._id}
                 to={`/student/complaints/${complaint._id}`}
-                className="bg-white rounded-lg shadow-sm border border-gray-100 p-6 hover:shadow-md hover:border-kle-red/30 transition-all block"
+                className="bg-white rounded-lg shadow-sm border border-gray-100 p-4 sm:p-6 hover:shadow-md hover:border-kle-red/30 transition-all block"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     {/* Header */}
-                    <div className="flex items-center space-x-3 mb-3">
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 mb-3">
                       <span className="text-gray-500">{getStatusIcon(complaint.status)}</span>
-                      <h3 className="text-lg font-semibold text-gray-900 truncate">
+                      <h3 className="order-first sm:order-none w-full sm:w-auto min-w-0 text-lg font-semibold text-gray-900 break-words sm:truncate">
                         <span className="text-xs font-mono text-gray-500 bg-gray-50 px-2 py-0.5 rounded mr-2 align-middle">
                           #{complaint.complaintId}
                         </span>

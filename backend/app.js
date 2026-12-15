@@ -74,6 +74,7 @@ app.get('/api/config', (req, res) => {
       resolutionTargetHours: RESOLUTION_TARGET_HOURS,
       categories: CATEGORIES,
       hostels: HOSTELS,
+      emergencyPhone: process.env.EMERGENCY_PHONE?.trim() || null,
     },
   });
 });

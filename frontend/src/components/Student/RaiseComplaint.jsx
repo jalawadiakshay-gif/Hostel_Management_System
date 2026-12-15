@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createComplaint } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -14,6 +14,8 @@ const RaiseComplaint = () => {
   const photosEnabled = config?.photoUploads !== false;
   const targetHours = config?.resolutionTargetHours;
   const [loading, setLoading] = useState(false);
+  // Set at once, before the next render disables the button.
+  const submitted = useRef(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
@@ -68,6 +70,9 @@ const RaiseComplaint = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Already sending or sent: a second press must not create a second complaint.
+    if (submitted.current) return;
+    submitted.current = true;
     setLoading(true);
     setError('');
     setSuccess(false);
@@ -96,6 +101,7 @@ const RaiseComplaint = () => {
         }, 3000);
       }
     } catch (err) {
+      submitted.current = false; // let the student try again
       setError(err.response?.data?.message || 'Failed to submit complaint. Please try again.');
     } finally {
       setLoading(false);
@@ -319,7 +325,7 @@ const RaiseComplaint = () => {
               </button>
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || Boolean(success)}
                 className="flex-1 py-3 px-6 bg-kle-red text-white rounded-md font-semibold hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? (
@@ -331,7 +337,7 @@ const RaiseComplaint = () => {
                     Submitting...
                   </span>
                 ) : (
-                  'Submit Complaint'
+                  success ? 'Submitted' : 'Submit Complaint'
                 )}
               </button>
             </div>

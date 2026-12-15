@@ -1,8 +1,12 @@
 import { useState, useEffect } from 'react';
 import { getAvailableStaff } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import { useAppConfig } from '../../hooks/useAppConfig';
 import Navbar from '../Shared/Navbar';
 
 const StaffPage = () => {
+  const { user } = useAuth();
+  const emergencyPhone = useAppConfig()?.emergencyPhone;
   const [staff, setStaff] = useState({ managers: [], attendees: [] });
   const [loading, setLoading] = useState(true);
 
@@ -143,7 +147,7 @@ const StaffPage = () => {
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">Hostel Staff</h1>
           <p className="text-gray-600 mt-2">
-            View staff members and their availability - Nrupatunga Hostel
+            View staff members and their availability{user?.hostelName ? ` - ${user.hostelName} Hostel` : ''}
           </p>
         </div>
 
@@ -215,7 +219,8 @@ const StaffPage = () => {
           )}
         </div>
 
-        {/* Contact Info */}
+        {/* Contact Info (shown when EMERGENCY_PHONE is set on the server) */}
+        {emergencyPhone && (
         <div className="mt-8 bg-gradient-to-r from-red-800 to-kle-red rounded-xl p-8 text-white text-center sm:text-left sm:flex sm:items-center sm:justify-between shadow-lg">
           <div>
             <h3 className="text-xl font-bold mb-2">Emergency Contact</h3>
@@ -227,11 +232,12 @@ const StaffPage = () => {
             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 mr-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
             </svg>
-            <a href="tel:+917090013220" className="text-xl font-bold hover:underline">
-              +91 70900 13220
+            <a href={`tel:${emergencyPhone.replace(/[^\d+]/g, '')}`} className="text-xl font-bold hover:underline">
+              {emergencyPhone}
             </a>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

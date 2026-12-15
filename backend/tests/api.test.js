@@ -326,6 +326,23 @@ test('complaint listing, filtering, search, and access control', async () => {
   assert.equal(one.status, 200);
   assert.equal(one.data.complaint.history.length, 1);
 
+  // Another student can neither see nor change this complaint
+  const other = await User.findByEmail('01fe23bcs101@kletech.ac.in');
+  await User.update(other.id, { otpSentAt: null, otpSendCount: 0 }); // an earlier test used up the codes
+  state.otherStudent = await completeRegistration('01fe23bcs101@kletech.ac.in', 'studpass2');
+  const othersList = await call('GET', '/api/complaints', { token: state.otherStudent });
+  assert.equal(othersList.data.count, 0);
+  for (const [method, path, body] of [
+    ['GET', ''],
+    ['DELETE', '/withdraw'],
+    ['PUT', '/reopen', { reason: 'It is leaking again' }],
+    ['PUT', '/feedback', { rating: 1 }],
+  ]) {
+    const refused = await call(method, `/api/complaints/${state.complaintId}${path}`, { token: state.otherStudent, body });
+    assert.equal(refused.status, 403, `${method} ${path || '/:id'} of another student`);
+    assert.equal(refused.data.complaint, undefined);
+  }
+
   const missing = await call('GET', '/api/complaints/does-not-exist', { token: state.admin });
   assert.equal(missing.status, 404);
 
@@ -358,7 +375,7 @@ test('admin manages staff and assigns a complaint', async () => {
 
   const staff = await call('GET', '/api/staff', { token: state.admin });
   assert.equal(staff.data.count, 9);
-  const nrupatunga = staff.data.staff.find((m) => m.name === 'Venkatesh Lingaraddi');
+  const nrupatunga = staff.data.staff.find((m) => m.name === 'Sample Attendee 2');
 
   // Staff from another hostel cannot be assigned
   const wrongHostel = await call('PUT', `/api/complaints/${state.complaintId}/assign`, {
@@ -371,11 +388,11 @@ test('admin manages staff and assigns a complaint', async () => {
   }));
   assert.equal(assigned.status, 200, assigned.data.message);
   assert.ok(
-    emails.some((line) => line.includes('to 01fe23bcs100@kletech.ac.in') && line.includes('Assigned to Venkatesh Lingaraddi')),
+    emails.some((line) => line.includes('to 01fe23bcs100@kletech.ac.in') && line.includes('Assigned to Sample Attendee 2')),
     'the student is emailed when staff are assigned',
   );
   assert.equal(assigned.data.complaint.status, 'In Progress');
-  assert.equal(assigned.data.complaint.assignedTo.name, 'Venkatesh Lingaraddi');
+  assert.equal(assigned.data.complaint.assignedTo.name, 'Sample Attendee 2');
 
   const toggled = await call('PUT', `/api/staff/${added.data.staff.id}/availability`, {
     token: state.admin, body: { isAvailable: false, notes: 'On leave' },
@@ -437,6 +454,39 @@ test('complaint history is paged, and complaint IDs are found directly', async (
   const third = await call('GET', `/api/complaints?limit=1&cursor=${second.data.nextCursor}`, { token: state.admin });
   assert.equal(third.data.count, 0);
   assert.equal(third.data.nextCursor, null);
+
+  // The open and overdue lists are paged too: nothing is left out or repeated,
+  // even when the last complaint of a page is resolved or deleted in between.
+  const extra = [];
+  for (let i = 0; i < 5; i += 1) {
+    extra.push(await Complaint.create({
+      studentId: state.studentId, studentName: 'Asha Rao', title: `Extra ${i}`, description: 'Paging', category: 'Other',
+      priority: 'Low', hostelName: 'Nrupatunga', block: 'A', roomNumber: '204',
+    }));
+    // Two share a creation time, and all are overdue
+    await Complaint.update(extra[i].id, { createdAt: new Date(Date.UTC(2026, 0, 1 + Math.min(i, 3))), dueAt: new Date(Date.UTC(2026, 0, 9 - i)) });
+  }
+  for (const status of ['open', 'overdue', 'Pending']) {
+    const all = await call('GET', `/api/complaints?status=${status}`, { token: state.admin });
+    assert.equal(all.data.nextCursor, null);
+    const expected = all.data.complaints.map((c) => c.id);
+    assert.ok(expected.length >= 5);
+    const seen = [];
+    let cursor = '';
+    do {
+      const page = await call('GET', `/api/complaints?status=${status}&limit=2&cursor=${cursor}`, { token: state.admin });
+      assert.ok(page.data.count >= 1 && page.data.count <= 2);
+      seen.push(...page.data.complaints.map((c) => c.id));
+      cursor = page.data.nextCursor;
+    } while (cursor);
+    assert.deepEqual(seen, expected, status);
+  }
+  const overduePage = await call('GET', '/api/complaints?status=overdue&limit=1', { token: state.admin });
+  assert.equal(overduePage.data.complaints[0].id, extra[4].id, 'the most overdue first');
+  await Complaint.remove(extra[4].id);
+  const afterDeleted = await call('GET', `/api/complaints?status=overdue&limit=1&cursor=${overduePage.data.nextCursor}`, { token: state.admin });
+  assert.equal(afterDeleted.data.complaints[0].id, extra[3].id);
+  await Promise.all(extra.slice(0, 4).map((c) => Complaint.remove(c.id)));
 
   const code = first.data.complaints[0].complaintId;
   const byId = await call('GET', `/api/complaints?search=${code.toLowerCase()}`, { token: state.admin });

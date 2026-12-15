@@ -100,7 +100,7 @@ Open `http://localhost:5173`. The development server proxies `/api` to the backe
 
 1. Open **Login as Admin → Verify Admin Email** (`/admin/register`), verify the admin email with the code, and choose a password.
 2. In the admin portal, open **Students** and add residents (one at a time or **Import list**).
-3. Open **Staff → Initialize default staff** to load the hostel staff directory, or add staff manually.
+3. Open **Staff** and add the hostel staff. **Add Sample Staff** fills an empty directory with placeholders to try the portal; replace them before real use.
 4. Students can now register at `/register` with their college email.
 
 ## Tests
@@ -135,6 +135,7 @@ Set these Environment Variables in the Vercel project (Settings → Environment 
 | `EMAIL_DEV_MODE` | `false` |
 | `FRONTEND_URL` | the deployed URL(s), comma-separated |
 | `CRON_SECRET` | optional: a long random string; enables the daily summary email |
+| `EMERGENCY_PHONE` | optional: the number students see under "Emergency Contact" on the Staff page; not shown without it |
 
 Deploy from the repo root with `npx vercel deploy --prod`. `.vercelignore` keeps `.env` files and service account keys out of the upload.
 

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { getDb, AggregateField } from '../config/firebase.js';
-import { fromDoc, byNewest, compact, isValidId, toMillis } from '../utils/firestore.js';
+import { fromDoc, compact, isValidId, toMillis } from '../utils/firestore.js';
 import {
   CATEGORIES,
   DAY_MS,
@@ -138,11 +138,22 @@ const parsePageSize = (limit) => {
   return Number.isInteger(size) && size > 0 ? Math.min(size, MAX_PAGE_SIZE) : null;
 };
 
+// Cursor for the lists sorted in memory: the sort time and id of the last
+// complaint sent. It stays valid when that complaint is resolved or deleted
+// before the next page is read.
+const backlogCursor = (time, id) => `${time}_${id}`;
+const parseBacklogCursor = (cursor) => {
+  const [, time, id] = /^(\d+)_(.+)$/.exec(cursor || '') || [];
+  return id ? { time: Number(time), id } : null;
+};
+
 // List complaints for the API.
 //   - A student's own complaints, or a complaint ID search: one small query.
-//   - status 'open' / 'overdue' / 'Pending' / 'In Progress': the open backlog.
-//   - status 'Resolved' or no status: one page of history, newest first, with
-//     `nextCursor` (the last document id) when there may be more.
+//   - status 'open' / 'overdue' / 'Pending' / 'In Progress': the open backlog,
+//     newest first (overdue: the most overdue first).
+//   - status 'Resolved' or no status: one page of history, newest first.
+// With a `limit`, `nextCursor` is set when there may be more; send it back as
+// `cursor` to get the next page.
 // The remaining filters are applied in memory to what was read.
 const list = async (options = {}) => {
   const { studentId, status, cursor } = options;
@@ -173,16 +184,29 @@ const list = async (options = {}) => {
   }
 
   const scanned = (await query.get()).docs.map(fromDoc);
-  let complaints = scanned.filter(matchesFilters(options, now));
+  const complaints = scanned.filter(matchesFilters(options, now));
 
   if (!paged) {
-    complaints.sort(status === 'overdue' ? (a, b) => dueAtOf(a) - dueAtOf(b) : byNewest());
-    if (pageSize) complaints = complaints.slice(0, pageSize);
+    const overdueFirst = status === 'overdue';
+    const timeOf = overdueFirst ? dueAtOf : (c) => toMillis(c.createdAt);
+    const compare = (a, b) => (overdueFirst ? a.time - b.time : b.time - a.time)
+      || (a.id < b.id ? -1 : Number(a.id > b.id)); // same time: keep a fixed order
+    const after = parseBacklogCursor(cursor);
+
+    const rows = complaints
+      .map((complaint) => ({ complaint, id: complaint.id, time: timeOf(complaint) }))
+      .filter((row) => !after || compare(row, after) > 0)
+      .sort(compare);
+    const page = pageSize ? rows.slice(0, pageSize) : rows;
+    const end = page.at(-1);
+    return {
+      complaints: page.map((row) => row.complaint),
+      nextCursor: page.length < rows.length ? backlogCursor(end.time, end.id) : null,
+    };
   }
 
   const last = scanned.at(-1);
-  const nextCursor = paged
-    && scanned.length === (pageSize || DEFAULT_PAGE_SIZE)
+  const nextCursor = scanned.length === (pageSize || DEFAULT_PAGE_SIZE)
     && !(status === 'Resolved' && last.status !== 'Resolved')
     ? last.id
     : null;

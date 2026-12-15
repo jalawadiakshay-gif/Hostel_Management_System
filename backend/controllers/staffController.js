@@ -171,19 +171,20 @@ export const deleteStaff = async (req, res) => {
   }
 };
 
-// @desc    Initialize default staff data
+// @desc    Add sample staff to an empty directory (placeholders, not real people)
 // @route   POST /api/staff/initialize
 // @access  Private (Admin) - use once to populate data
 export const initializeStaff = async (req, res) => {
   try {
     if ((await Staff.count()) > 0) return fail(res, 400, 'Staff data already exists. Use update instead.');
 
-    const defaultStaff = [
+    // The phone number is not a valid one on purpose: nobody can be called by
+    // mistake, and saving an edit asks the administrator for a real number.
+    const sampleStaff = [
       // Managers
       {
-        name: 'BASAYYA VASTRAD',
+        name: 'Sample Manager 1',
         role: 'Manager',
-        phone: '7353112608',
         shift: '09:00 AM - 05:00 PM',
         startTime: '09:00',
         endTime: '17:00',
@@ -191,9 +192,8 @@ export const initializeStaff = async (req, res) => {
         isAvailable: true,
       },
       {
-        name: 'VIJAY BALARADDI',
+        name: 'Sample Manager 2',
         role: 'Manager',
-        phone: '7829063032',
         shift: '12:00 PM - 08:00 PM',
         startTime: '12:00',
         endTime: '20:00',
@@ -201,9 +201,8 @@ export const initializeStaff = async (req, res) => {
         isAvailable: true,
       },
       {
-        name: 'Totayya B',
+        name: 'Sample Manager 3',
         role: 'Manager',
-        phone: '7090013220',
         shift: '08:00 PM - 08:00 AM',
         startTime: '20:00',
         endTime: '08:00',
@@ -212,9 +211,8 @@ export const initializeStaff = async (req, res) => {
       },
       // Attendees
       {
-        name: 'PARASHURAM KALYANI',
+        name: 'Sample Attendee 1',
         role: 'Attendee',
-        phone: '8971930985',
         shift: 'Week off',
         startTime: '00:00',
         endTime: '00:00',
@@ -223,9 +221,8 @@ export const initializeStaff = async (req, res) => {
         notes: 'Week off',
       },
       {
-        name: 'Venkatesh Lingaraddi',
+        name: 'Sample Attendee 2',
         role: 'Attendee',
-        phone: '6366817882',
         shift: '08:00 AM - 04:00 PM',
         startTime: '08:00',
         endTime: '16:00',
@@ -233,9 +230,8 @@ export const initializeStaff = async (req, res) => {
         isAvailable: true,
       },
       {
-        name: 'Vinayak Aivarapalli',
+        name: 'Sample Attendee 3',
         role: 'Attendee',
-        phone: '9611601988',
         shift: '12:00 PM - 08:00 PM',
         startTime: '12:00',
         endTime: '20:00',
@@ -243,9 +239,8 @@ export const initializeStaff = async (req, res) => {
         isAvailable: true,
       },
       {
-        name: 'Paramesh Balaraddi',
+        name: 'Sample Attendee 4',
         role: 'Attendee',
-        phone: '8431059051',
         shift: '08:00 PM - 08:00 AM',
         startTime: '20:00',
         endTime: '08:00',
@@ -253,9 +248,8 @@ export const initializeStaff = async (req, res) => {
         isAvailable: true,
       },
       {
-        name: 'BASAVARAJ KARIGAR',
+        name: 'Sample Attendee 5',
         role: 'Attendee',
-        phone: '7338605877',
         shift: '08:00 PM - 08:00 AM',
         startTime: '20:00',
         endTime: '08:00',
@@ -264,7 +258,8 @@ export const initializeStaff = async (req, res) => {
       },
     ];
 
-    const staff = await Staff.createMany(defaultStaff.map((member) => ({
+    const staff = await Staff.createMany(sampleStaff.map((member) => ({
+      phone: '0000000000',
       specialization: 'General',
       notes: '',
       ...member,
@@ -272,7 +267,7 @@ export const initializeStaff = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'Default staff data initialized successfully',
+      message: 'Sample staff added. Replace them with your own staff.',
       count: staff.length,
       staff,
     });

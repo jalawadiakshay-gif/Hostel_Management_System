@@ -49,8 +49,8 @@ const exportComplaintsCsv = (complaints) => {
 
 const normalizeHostel = (name) => String(name || '').trim().replace(/\s+hostel$/i, '').toLowerCase();
 
-// The default view is the work queue (open complaints). Resolved and All show
-// history a page at a time, newest first.
+// The default view is the work queue (open complaints). Every view loads a page
+// at a time: the most overdue first in Overdue, newest first in the others.
 const STATUS_FILTERS = [
   ['open', 'Open'],
   ['overdue', 'Overdue'],
@@ -115,7 +115,10 @@ const AdminComplaints = () => {
     setLoadingMore(true);
     try {
       const response = await getComplaints({ ...buildParams(), cursor: nextCursor });
-      setComplaints((current) => [...current, ...response.data.complaints]);
+      setComplaints((current) => {
+        const shown = new Set(current.map((complaint) => complaint._id));
+        return [...current, ...response.data.complaints.filter((complaint) => !shown.has(complaint._id))];
+      });
       setNextCursor(response.data.nextCursor || null);
     } catch (error) {
       setLoadError(getApiErrorMessage(error, 'Could not load more complaints.'));
@@ -529,7 +532,7 @@ const AdminComplaints = () => {
           </div>
         )}
 
-        {/* More history (Resolved and All are paged; filters apply to each page) */}
+        {/* Next page (in Resolved and All, the filters apply to each page read) */}
         {!loading && nextCursor && (
           <div className="text-center pt-6">
             <button
@@ -537,7 +540,7 @@ const AdminComplaints = () => {
               disabled={loadingMore}
               className="px-5 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-md text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
             >
-              {loadingMore ? 'Loading…' : 'Load older complaints'}
+              {loadingMore ? 'Loading…' : 'Load more complaints'}
             </button>
           </div>
         )}

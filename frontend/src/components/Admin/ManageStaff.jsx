@@ -37,13 +37,13 @@ const ManageStaff = () => {
   }, []);
 
   const handleInitializeStaff = async () => {
-    if (!confirm('This will add default staff data. Continue?')) return;
+    if (!confirm('This adds 8 sample staff without real names or phone numbers. Continue?')) return;
 
     setActionLoading(true);
     try {
       await initializeStaff();
       await fetchStaff();
-      alert('Default staff data initialized successfully!');
+      alert('Sample staff added. Replace them with your own staff.');
     } catch (error) {
       console.error('Error initializing staff:', error);
       alert(error.response?.data?.message || 'Failed to initialize staff');
@@ -205,7 +205,7 @@ const ManageStaff = () => {
                 disabled={actionLoading}
                 className="px-6 py-2.5 bg-gray-800 text-white rounded-lg font-semibold hover:bg-gray-900 transition-colors disabled:opacity-50 text-sm shadow-sm"
               >
-                Initialize Default Staff
+                Add Sample Staff
               </button>
             )}
             <button

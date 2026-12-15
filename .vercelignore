@@ -10,6 +10,7 @@ frontend/dist
 backend/uploads
 backend/tests
 report
+interview
 .claude
 .env.local
 .env*.local

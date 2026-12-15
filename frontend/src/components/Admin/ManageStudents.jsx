@@ -234,15 +234,15 @@ const ManageStudents = () => {
             {students.length === 0 ? 'No students yet. Add residents so they can register.' : 'No students match your filters.'}
           </div>
         ) : (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-100 overflow-x-auto">
+          <div className="bg-white rounded-lg shadow-sm border border-gray-100 overflow-x-auto relative">
             <table className="min-w-full text-sm">
               <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
                 <tr>
                   <th className="px-4 py-3">Student</th>
-                  <th className="px-4 py-3">Hostel</th>
-                  <th className="px-4 py-3">Block / Room</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Open complaints</th>
+                  <th className="hidden md:table-cell px-4 py-3">Hostel</th>
+                  <th className="hidden md:table-cell px-4 py-3">Block / Room</th>
+                  <th className="hidden md:table-cell px-4 py-3">Status</th>
+                  <th className="hidden md:table-cell px-4 py-3 text-right">Open complaints</th>
                   <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -251,18 +251,24 @@ const ManageStudents = () => {
                   <tr key={student._id} className="hover:bg-gray-50">
                     <td className="px-4 py-3">
                       <div className="font-medium text-gray-900">{student.name}</div>
-                      <div className="text-xs text-gray-500">{student.email}</div>
+                      <div className="text-xs text-gray-500 break-all">{student.email}</div>
+                      {/* On a phone the other columns are folded in here. */}
+                      <div className="md:hidden mt-1 text-xs text-gray-600">
+                        {student.hostelName || '—'}, {student.block || '—'} / {student.roomNumber || '—'}
+                        {' · '}{student.isPasswordSet ? 'Registered' : 'Not registered yet'}
+                        {' · '}{student.openComplaintCount || 0} open
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-gray-700">{student.hostelName || '—'}</td>
-                    <td className="px-4 py-3 text-gray-700">{student.block || '—'} / {student.roomNumber || '—'}</td>
-                    <td className="px-4 py-3">
+                    <td className="hidden md:table-cell px-4 py-3 text-gray-700">{student.hostelName || '—'}</td>
+                    <td className="hidden md:table-cell px-4 py-3 text-gray-700">{student.block || '—'} / {student.roomNumber || '—'}</td>
+                    <td className="hidden md:table-cell px-4 py-3">
                       {student.isPasswordSet ? (
                         <span className="px-2 py-0.5 rounded text-xs font-medium bg-green-50 text-green-700 border border-green-200">Registered</span>
                       ) : (
                         <span className="px-2 py-0.5 rounded text-xs font-medium bg-yellow-50 text-yellow-700 border border-yellow-200">Not registered yet</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-gray-700">{student.openComplaintCount || 0}</td>
+                    <td className="hidden md:table-cell px-4 py-3 text-right tabular-nums text-gray-700">{student.openComplaintCount || 0}</td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <button onClick={() => openEdit(student)} className="text-sm text-blue-600 hover:text-blue-800 font-medium mr-4">Edit</button>
                       <button onClick={() => handleDelete(student)} className="text-sm text-red-600 hover:text-red-800 font-medium">Remove</button>
